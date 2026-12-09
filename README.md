@@ -550,7 +550,7 @@ These, and the device choices below, are app-wide: every window's Settings shows
 
 **Important:** the UI indicates reconnect is required for audio/mic changes.
 
-Playback and capture always go through Overlook's own CoreAudio device (`WebRTCAudioDevice`), bound to the chosen devices or, with **System Default**, to the defaults at connect time. A default that changes mid-session (headphones plugged in) is followed with an automatic reconnect.
+Playback and capture always go through Overlook's own CoreAudio device (`WebRTCAudioDevice`), bound to the chosen devices or, with **System Default**, to the defaults at connect time. A default that changes mid-session (AirPods connecting, headphones plugged in), or a chosen device that goes away, is followed by moving only the sound: the video and the keyboard and mouse stay connected.
 
 #### Capture
 

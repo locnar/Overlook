@@ -407,9 +407,19 @@ class WebRTCManager: NSObject, ObservableObject {
 
     private let audioDevicesListenerQueue = DispatchQueue(label: "com.overlook.audio-device-change")
     private var audioDevicesListenerBlock: AudioObjectPropertyListenerBlock?
-    private var audioDeviceChangeDebounceTask: Task<Void, Never>?
-    private var isAutoReconnectInProgress: Bool = false
-    private var lastAutoReconnectAt: Date?
+    /// The hardware every audio device this manager makes runs on; a test's stand-in, or the real one.
+    private let audioHardware: AudioUnitHardware
+    /// When this manager's own audio units were last opened, started, stopped or closed, so the
+    /// device events that causes are not followed (`AudioDeviceChangeSettler`).
+    let audioOwnChanges: AudioOwnChangeTracker
+    /// Waits for a burst of device events to settle before the audio units move. Internal and
+    /// settable so a test can drive its clock.
+    var audioDeviceSettler: AudioDeviceChangeSettler {
+        didSet {
+            oldValue.cancel()
+            wireAudioDeviceSettler()
+        }
+    }
 
     private var lastInboundVideoBytesReceived: Int64?
     private var lastInboundVideoBytesTimestamp: TimeInterval?
@@ -522,12 +532,19 @@ class WebRTCManager: NSObject, ObservableObject {
     init(
         audioPreferences: AudioPreferences? = nil,
         networkPreferences: NetworkPreferences? = nil,
-        log: SessionLog? = nil
+        log: SessionLog? = nil,
+        audioHardware: AudioUnitHardware = .live,
+        audioOwnChanges: AudioOwnChangeTracker? = nil
     ) {
         self.audioPreferences = audioPreferences ?? .shared
         self.networkPreferences = networkPreferences ?? .shared
         self.log = log ?? SessionLog(destination: .shared)
+        self.audioHardware = audioHardware
+        let ownChanges = audioOwnChanges ?? AudioOwnChangeTracker()
+        self.audioOwnChanges = ownChanges
+        self.audioDeviceSettler = AudioDeviceChangeSettler(tracker: ownChanges)
         super.init()
+        wireAudioDeviceSettler()
         setupWebRTC()
         startAudioDeviceChangeMonitoring()
 
@@ -584,8 +601,6 @@ class WebRTCManager: NSObject, ObservableObject {
         }
 
         audioDevicesListenerBlock = nil
-        audioDeviceChangeDebounceTask?.cancel()
-        audioDeviceChangeDebounceTask = nil
     }
 
     /// When the current connection's last video frame arrived; nil before its first. What the
@@ -602,13 +617,15 @@ class WebRTCManager: NSObject, ObservableObject {
 
         // Always our own audio device, even with the system defaults: it is the only place the
         // received audio can be tapped for recordings (libwebrtc's built-in module exposes no
-        // playout sink). With no UID it binds to the default devices; a default that changes
-        // mid-session is followed by a reconnect (see `audioDeviceReconnectReason`).
+        // playout sink). With no UID it binds to the default devices; a device change mid-session
+        // moves its units in place (`audioDevicesSettled`), never the connection.
         let audioDevice = WebRTCAudioDevice(
             inputDeviceUID: inputUID,
             outputDeviceUID: outputUID,
             playoutTap: captureHub,
-            log: log
+            hardware: audioHardware,
+            log: log,
+            ownChanges: audioOwnChanges
         )
         audioDevice.isOutputMuted = !audioRoute.playsAudio
         customAudioDevice = audioDevice
@@ -635,7 +652,7 @@ class WebRTCManager: NSObject, ObservableObject {
         let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
             guard let self else { return }
             Task { @MainActor in
-                self.handleAudioHardwareChanged()
+                self.audioHardwareChanged()
             }
         }
 
@@ -665,78 +682,50 @@ class WebRTCManager: NSObject, ObservableObject {
         }
 
         audioDevicesListenerBlock = nil
-        audioDeviceChangeDebounceTask?.cancel()
-        audioDeviceChangeDebounceTask = nil
+        audioDeviceSettler.cancel()
     }
 
-    /// Why the live session's audio units no longer match the configuration, or nil when they do.
-    /// Two cases, each only for a direction that is in use (mic on, or audio on):
-    /// - a chosen device (UID in defaults) is gone;
-    /// - no device is chosen and the system default moved away from the device the unit was
-    ///   bound to at init (`WebRTCAudioDevice` resolves the default once; libwebrtc's own module
-    ///   used to follow it silently — a reconnect is how this one follows).
-    private func audioDeviceReconnectReason() -> String? {
-        guard peerConnection != nil else { return nil }
-
-        let inputUID = audioPreferences.inputDeviceUID
-        let outputUID = audioPreferences.outputDeviceUID
-
-        let inputRelevant = micEnabled
-        let outputRelevant = audioEnabled
-
-        if inputRelevant, !inputUID.isEmpty, CoreAudioDevices.deviceID(forUID: inputUID) == nil {
-            return "Audio device changed"
-        }
-        if outputRelevant, !outputUID.isEmpty, CoreAudioDevices.deviceID(forUID: outputUID) == nil {
-            return "Audio device changed"
-        }
-
-        if let audioDevice = customAudioDevice {
-            if outputRelevant, outputUID.isEmpty, let bound = audioDevice.activeOutputDeviceID {
-                let current = WebRTCAudioDevice.systemDefaultDeviceID(selector: kAudioHardwarePropertyDefaultOutputDevice)
-                if current != 0, current != bound { return "Default output device changed" }
-            }
-            if inputRelevant, inputUID.isEmpty, let bound = audioDevice.activeInputDeviceID {
-                let current = WebRTCAudioDevice.systemDefaultDeviceID(selector: kAudioHardwarePropertyDefaultInputDevice)
-                if current != 0, current != bound { return "Default input device changed" }
-            }
-        }
-        return nil
-    }
-
-    private func handleAudioHardwareChanged() {
-        guard audioDeviceReconnectReason() != nil else { return }
-        guard peerConnection != nil else { return }
-        guard lastConnectedDevice != nil else { return }
-
-        audioDeviceChangeDebounceTask?.cancel()
-        audioDeviceChangeDebounceTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 800_000_000)
-            await MainActor.run {
-                self?.autoReconnectIfStillNeeded()
+    private func wireAudioDeviceSettler() {
+        audioDeviceSettler.onSettled = { [weak self] in
+            self?.audioDevicesSettled { [weak self] result in
+                self?.onAudioDevicesMovedForTesting?(result)
             }
         }
     }
 
-    private func autoReconnectIfStillNeeded() {
-        guard isAutoReconnectInProgress == false else { return }
-        guard let device = lastConnectedDevice else { return }
-        guard let reason = audioDeviceReconnectReason() else { return }
+    /// A CoreAudio event: the device list or a default device changed. Nothing acts on it at once.
+    /// The settler waits for the burst to go quiet, and events our own audio setup causes start
+    /// no wait of their own. Never reconnects anything: see `audioDevicesSettled`.
+    func audioHardwareChanged() {
+        let wasWaiting = audioDeviceSettler.isWaiting
+        if audioDeviceSettler.noteHardwareEvent() == .ignoredOwnChange, !wasWaiting {
+            log.debug(.stream, "Audio device event during our own audio setup; checking the devices once it settles")
+        }
+    }
 
-        let now = Date()
-        if let last = lastAutoReconnectAt, now.timeIntervalSince(last) < 3.0 {
+    /// Device events have settled: moves the audio units to the devices they should now be on, if
+    /// that changed (`WebRTCAudioDevice.pendingSwitch`). Only the units restart; signaling, the
+    /// video and audio peers, and the HID link carry on. `completion` runs on the main actor once
+    /// the move is done, for tests.
+    func audioDevicesSettled(completion: ((AudioDeviceSwitchResult) -> Void)? = nil) {
+        guard let device = customAudioDevice else {
+            completion?(AudioDeviceSwitchResult())
             return
         }
-        lastAutoReconnectAt = now
-
-        isAutoReconnectInProgress = true
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            defer { self.isAutoReconnectInProgress = false }
-            await self.reconnect(to: device, reason: reason)
+        device.moveToCurrentDevices { result in
+            Task { @MainActor in completion?(result) }
         }
     }
-    
+
+    /// Called with what each settled device change did. For tests.
+    var onAudioDevicesMovedForTesting: ((AudioDeviceSwitchResult) -> Void)?
+
+    /// The audio device the current factory was built with. For tests.
+    var audioDeviceForTesting: WebRTCAudioDevice? { customAudioDevice }
+
+    /// Bumped on every connect and teardown. For tests: a device change must leave it alone.
+    var connectionGenerationForTesting: Int { connectionGeneration }
+
     func connect(to device: KVMDevice) async throws {
         // An operator connect supersedes, and releases, whatever is in flight: a retry loop, an
         // attempt still waiting on Janus, or the live session when switching devices.
@@ -2907,6 +2896,8 @@ class WebRTCManager: NSObject, ObservableObject {
         Task { @MainActor in
             guard generation == self.connectionGeneration else { return }
             if size.width > 0, size.height > 0, self.videoSize != size {
+                let old = self.videoSize.map { "\(Int($0.width))x\(Int($0.height))" } ?? "none"
+                self.log.info(.stream, "Decoded video size: \(old) → \(Int(size.width))x\(Int(size.height))")
                 self.videoSize = size
             }
         }

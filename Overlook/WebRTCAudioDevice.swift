@@ -110,6 +110,14 @@ final class WebRTCAudioDevice: NSObject, RTCAudioDevice {
     private let hardware: AudioUnitHardware
     /// Where a unit that fails to set up is reported. Called from libwebrtc's worker thread.
     private let log: ConnectionLogging?
+    /// Told when this device opens, starts, stops or closes a unit, so the CoreAudio events that
+    /// causes are not taken for a device change of the operator's (`AudioDeviceChangeSettler`).
+    private let ownChanges: AudioOwnChangeTracker?
+
+    /// A direction whose move to a new device failed: it has no unit, and the next device change
+    /// tries it again from this device. Worker thread only.
+    private var lostOutputDeviceID: AudioDeviceID?
+    private var lostInputDeviceID: AudioDeviceID?
 
     /// Set while this window is not one that plays its audio (`AudioRoute`). Read on the render
     /// thread after the recording tap has had the buffer, so a muted window still records what it
@@ -117,9 +125,9 @@ final class WebRTCAudioDevice: NSObject, RTCAudioDevice {
     /// costs at most one buffer of sound or silence, which no lock on the render thread is worth.
     var isOutputMuted = false
 
-    /// The CoreAudio devices the units were bound to at initialization. Following the system
-    /// default means resolving it once, here; `WebRTCManager` compares these with the current
-    /// defaults when they change and reconnects to move over. Set only once a unit is set up.
+    /// The CoreAudio devices the units are bound to. Following the system default means resolving
+    /// it when a unit is set up; when the devices change, `moveUnitsToCurrentDevices()` moves the
+    /// units over in place. Set only once a unit is set up.
     private(set) var activeInputDeviceID: AudioDeviceID?
     private(set) var activeOutputDeviceID: AudioDeviceID?
     var isFollowingDefaultInput: Bool { inputDeviceUID == nil }
@@ -159,14 +167,23 @@ final class WebRTCAudioDevice: NSObject, RTCAudioDevice {
         outputDeviceUID: String?,
         playoutTap: MediaCaptureHub? = nil,
         hardware: AudioUnitHardware = .live,
-        log: ConnectionLogging? = nil
+        log: ConnectionLogging? = nil,
+        ownChanges: AudioOwnChangeTracker? = nil
     ) {
         self.inputDeviceUID = inputDeviceUID?.isEmpty == true ? nil : inputDeviceUID
         self.outputDeviceUID = outputDeviceUID?.isEmpty == true ? nil : outputDeviceUID
         self.playoutTap = playoutTap
         self.hardware = hardware
         self.log = log
+        self.ownChanges = ownChanges
         super.init()
+    }
+
+    /// Runs `body` marked as our own hardware activity.
+    private func asOwnChange<T>(_ body: () -> T) -> T {
+        ownChanges?.begin()
+        defer { ownChanges?.end() }
+        return body()
     }
 
     var deviceInputSampleRate: Double { inputSampleRate }
@@ -201,6 +218,10 @@ final class WebRTCAudioDevice: NSObject, RTCAudioDevice {
     }
 
     func terminateDevice() -> Bool {
+        ownChanges?.begin()
+        defer { ownChanges?.end() }
+        lostOutputDeviceID = nil
+        lostInputDeviceID = nil
         _ = stopPlayout()
         _ = stopRecording()
 
@@ -261,6 +282,7 @@ final class WebRTCAudioDevice: NSObject, RTCAudioDevice {
         outputUnit = unit
         outputSampleRate = sampleRate
         activeOutputDeviceID = deviceID
+        lostOutputDeviceID = nil
         _isPlayoutInitialized = true
         log?.info(.stream, "Audio playout ready on \(describe(deviceID)) at \(Int(sampleRate)) Hz, \(outputChannels) ch")
         return true
@@ -269,7 +291,7 @@ final class WebRTCAudioDevice: NSObject, RTCAudioDevice {
     func startPlayout() -> Bool {
         guard _isPlayoutInitialized, let unit = outputUnit else { return false }
         if _isPlaying { return true }
-        let status = hardware.start(unit)
+        let status = asOwnChange { hardware.start(unit) }
         guard status == noErr else { return false }
         _isPlaying = true
         return true
@@ -281,7 +303,7 @@ final class WebRTCAudioDevice: NSObject, RTCAudioDevice {
             return true
         }
         if !_isPlaying { return true }
-        let status = hardware.stop(unit)
+        let status = asOwnChange { hardware.stop(unit) }
         guard status == noErr else { return false }
         _isPlaying = false
         return true
@@ -329,6 +351,7 @@ final class WebRTCAudioDevice: NSObject, RTCAudioDevice {
         inputUnit = unit
         inputSampleRate = sampleRate
         activeInputDeviceID = deviceID
+        lostInputDeviceID = nil
         _isRecordingInitialized = true
         log?.info(.stream, "Audio capture ready on \(describe(deviceID)) at \(Int(sampleRate)) Hz, \(inputChannels) ch")
         return true
@@ -337,7 +360,7 @@ final class WebRTCAudioDevice: NSObject, RTCAudioDevice {
     func startRecording() -> Bool {
         guard _isRecordingInitialized, let unit = inputUnit else { return false }
         if _isRecording { return true }
-        let status = hardware.start(unit)
+        let status = asOwnChange { hardware.start(unit) }
         guard status == noErr else { return false }
         _isRecording = true
         return true
@@ -349,10 +372,128 @@ final class WebRTCAudioDevice: NSObject, RTCAudioDevice {
             return true
         }
         if !_isRecording { return true }
-        let status = hardware.stop(unit)
+        let status = asOwnChange { hardware.stop(unit) }
         guard status == noErr else { return false }
         _isRecording = false
         return true
+    }
+
+    // MARK: - Following device changes
+
+    /// The units bound to a device other than the one they should use now: the device chosen in
+    /// Settings when it is present, otherwise the system default. A direction whose last move
+    /// failed counts too, from the device it was on. Worker thread.
+    func pendingSwitch() -> AudioDeviceSwitch {
+        var pending = AudioDeviceSwitch()
+        if outputUnit != nil, let from = activeOutputDeviceID {
+            let to = hardware.resolveDevice(outputDeviceUID, false)
+            if to != 0, to != from { pending.output = .init(from: from, to: to) }
+        } else if let from = lostOutputDeviceID {
+            let to = hardware.resolveDevice(outputDeviceUID, false)
+            if to != 0 { pending.output = .init(from: from, to: to) }
+        }
+        if inputUnit != nil, let from = activeInputDeviceID {
+            let to = hardware.resolveDevice(inputDeviceUID, true)
+            if to != 0, to != from { pending.input = .init(from: from, to: to) }
+        } else if let from = lostInputDeviceID {
+            let to = hardware.resolveDevice(inputDeviceUID, true)
+            if to != 0 { pending.input = .init(from: from, to: to) }
+        }
+        return pending
+    }
+
+    /// Moves the units to the devices they should use now (`pendingSwitch()`) on libwebrtc's
+    /// worker thread, where it makes every other call on this device, then calls `completion`
+    /// there. Only the audio units change: the peers, their tracks and the signaling session run
+    /// on, and WebRTC is told when a sample rate changed so it resamples.
+    func moveToCurrentDevices(completion: ((AudioDeviceSwitchResult) -> Void)? = nil) {
+        guard let delegate else {
+            completion?(AudioDeviceSwitchResult())
+            return
+        }
+        delegate.dispatchAsync { [weak self] in
+            completion?(self?.moveUnitsToCurrentDevices() ?? AudioDeviceSwitchResult())
+        }
+    }
+
+    /// The move itself, on the calling thread. Each direction in use is stopped, closed, and set
+    /// up again on its new device, and started again if it was running. Logs one line per move.
+    func moveUnitsToCurrentDevices() -> AudioDeviceSwitchResult {
+        let pending = pendingSwitch()
+        var result = AudioDeviceSwitchResult(attempted: pending)
+        guard !pending.isEmpty else { return result }
+        ownChanges?.begin()
+        defer { ownChanges?.end() }
+
+        if let move = pending.output {
+            let wasRunning = outputUnit != nil ? _isPlaying : lostOutputWasRunning
+            let oldRate = outputSampleRate
+            let from = describe(move.from)
+            releasePlayoutUnit()
+            if initializePlayout(), !wasRunning || startPlayout() {
+                log?.info(.stream, "Audio output device switched: \(from) → \(describe(move.to)) (\(switchReason(followsDefault: outputDeviceUID == nil)))")
+                if outputSampleRate != oldRate { delegate?.notifyAudioOutputParametersChange() }
+            } else {
+                releasePlayoutUnit()
+                lostOutputDeviceID = move.from
+                lostOutputWasRunning = wasRunning
+                result.failed = true
+                log?.error(.stream, "Audio output device switch failed: \(from) → \(describe(move.to)); playback stays off until the next device change")
+            }
+        }
+
+        if let move = pending.input {
+            let wasRunning = inputUnit != nil ? _isRecording : lostInputWasRunning
+            let oldRate = inputSampleRate
+            let from = describe(move.from)
+            releaseRecordingUnit()
+            if initializeRecording(), !wasRunning || startRecording() {
+                log?.info(.stream, "Audio input device switched: \(from) → \(describe(move.to)) (\(switchReason(followsDefault: inputDeviceUID == nil)))")
+                if inputSampleRate != oldRate { delegate?.notifyAudioInputParametersChange() }
+            } else {
+                releaseRecordingUnit()
+                lostInputDeviceID = move.from
+                lostInputWasRunning = wasRunning
+                result.failed = true
+                log?.error(.stream, "Audio input device switch failed: \(from) → \(describe(move.to)); the microphone stays off until the next device change")
+            }
+        }
+        return result
+    }
+
+    private var lostOutputWasRunning = false
+    private var lostInputWasRunning = false
+
+    private func switchReason(followsDefault: Bool) -> String {
+        followsDefault ? "system default changed" : "device chosen in Settings added or removed"
+    }
+
+    /// Stops and closes the playout unit. The render callback has stopped once the stop returns.
+    private func releasePlayoutUnit() {
+        _ = stopPlayout()
+        if let unit = outputUnit {
+            _ = hardware.uninitialize(unit)
+            _ = hardware.dispose(unit)
+        }
+        outputUnit = nil
+        activeOutputDeviceID = nil
+        _isPlaying = false
+        _isPlayoutInitialized = false
+    }
+
+    /// Stops and closes the recording unit, then frees the capture buffer, which the input
+    /// callback no longer reads once the stop returns; the next setup sizes it for its device.
+    private func releaseRecordingUnit() {
+        _ = stopRecording()
+        if let unit = inputUnit {
+            _ = hardware.uninitialize(unit)
+            _ = hardware.dispose(unit)
+        }
+        inputUnit = nil
+        activeInputDeviceID = nil
+        _isRecording = false
+        _isRecordingInitialized = false
+        releaseInputBuffer()
     }
 
     // MARK: - Unit setup
@@ -366,6 +507,8 @@ final class WebRTCAudioDevice: NSObject, RTCAudioDevice {
         deviceID: AudioDeviceID,
         steps: [(name: String, run: (AudioComponentInstance) -> OSStatus)]
     ) -> AudioComponentInstance? {
+        ownChanges?.begin()
+        defer { ownChanges?.end() }
         let created = hardware.newHALUnit()
         guard created.status == noErr, let unit = created.unit else {
             if created.status == noErr {

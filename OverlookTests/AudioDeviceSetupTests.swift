@@ -324,6 +324,8 @@ struct AudioDeviceSetupTests {
 final class FakeAudioHardware {
     static let outputDevice: AudioDeviceID = 41
     static let inputDevice: AudioDeviceID = 42
+    static let airPodsOutput: AudioDeviceID = 43
+    static let airPodsInput: AudioDeviceID = 44
 
     struct PropertyKey: Equatable {
         let property: AudioUnitPropertyID
@@ -355,6 +357,11 @@ final class FakeAudioHardware {
     var setPropertyFailure: OSStatus = kAudioUnitErr_InvalidProperty
     var initializeStatus: OSStatus = noErr
     var nominalRate: Double? = 44_100
+    /// Per-device rates that override `nominalRate`.
+    var deviceRates: [AudioDeviceID: Double] = [:]
+    /// The devices `resolveDevice` hands out: what the system default or chosen device is now.
+    var currentOutput: AudioDeviceID = FakeAudioHardware.outputDevice
+    var currentInput: AudioDeviceID = FakeAudioHardware.inputDevice
 
     private(set) var created: [AudioComponentInstance] = []
     private(set) var disposed: [AudioComponentInstance] = []
@@ -372,13 +379,20 @@ final class FakeAudioHardware {
 
     var hardware: AudioUnitHardware {
         AudioUnitHardware(
-            resolveDevice: { _, isInput in isInput ? Self.inputDevice : Self.outputDevice },
-            nominalSampleRate: { [unowned self] _ in self.nominalRate },
+            resolveDevice: { [unowned self] _, isInput in isInput ? self.currentInput : self.currentOutput },
+            nominalSampleRate: { [unowned self] deviceID in self.deviceRates[deviceID] ?? self.nominalRate },
             maximumBufferFrames: { [unowned self] deviceID in
                 self.maximumBufferQueries.append(deviceID)
                 return 512
             },
-            deviceName: { deviceID in deviceID == Self.inputDevice ? "Fake Microphone" : "Fake Speakers" },
+            deviceName: { deviceID in
+                switch deviceID {
+                case Self.inputDevice: "Fake Microphone"
+                case Self.airPodsOutput: "Fake AirPods"
+                case Self.airPodsInput: "Fake AirPods Microphone"
+                default: "Fake Speakers"
+                }
+            },
             newHALUnit: { [unowned self] in
                 if self.componentMissing { return (noErr, nil) }
                 if self.instanceNewStatus != noErr { return (self.instanceNewStatus, nil) }
@@ -439,8 +453,10 @@ final class FakeAudioDeviceDelegate: NSObject, RTCAudioDeviceDelegate {
     var preferredInputIOBufferDuration: TimeInterval { 0.01 }
     var preferredOutputSampleRate: Double { 48_000 }
     var preferredOutputIOBufferDuration: TimeInterval { 0.01 }
-    func notifyAudioInputParametersChange() {}
-    func notifyAudioOutputParametersChange() {}
+    private(set) var inputParameterChanges = 0
+    private(set) var outputParameterChanges = 0
+    func notifyAudioInputParametersChange() { inputParameterChanges += 1 }
+    func notifyAudioOutputParametersChange() { outputParameterChanges += 1 }
     func notifyAudioInputInterrupted() {}
     func notifyAudioOutputInterrupted() {}
     func dispatchAsync(_ block: @escaping () -> Void) { block() }

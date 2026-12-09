@@ -91,6 +91,7 @@ Fixes and improvements in this fork over [rcawston/Overlook](https://github.com/
 - **Handle collision**: video offered on the audio handle was also rendered, so the two sessions fought over the view.
 - **Audio unit setup**: a playout or recording unit that failed setup stayed stored, so the next call reported success and audio never played or captured. A failed unit is now discarded and the next call sets it up again.
 - **Recorded audio**: while recording, each audio buffer was copied and handed off from the real-time audio thread, where an allocation can cause a dropout. Buffers now go through a ring allocated up front.
+- **Audio device change**: AirPods connecting, the default output moving or a chosen device going away reconnected the whole session, so the video and keyboard dropped for a moment. Only the audio units move now (from jnzn's fork).
 
 ## Power
 
