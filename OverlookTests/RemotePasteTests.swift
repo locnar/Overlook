@@ -344,3 +344,31 @@ struct TypingPaceTests {
         #expect(scratch.defaults.dictionary(forKey: SlowTypingPreferences.defaultsKey) as? [String: String] == [:])
     }
 }
+
+@MainActor
+@Suite("Command tap per KVM")
+struct CommandTapPreferencesTests {
+    let scratch = ScratchDefaults()
+
+    @Test func onUntilTurnedOffForThatKVM() {
+        let preferences = CommandTapPreferences(defaults: scratch.defaults)
+        #expect(CommandTapPreferences.defaultsKey == "overlook.command_tap.v1")
+        #expect(preferences.tapsWindowsKey(deviceID: "saved-a"))
+
+        preferences.setTapsWindowsKey(false, deviceID: "saved-a")
+        #expect(!preferences.tapsWindowsKey(deviceID: "saved-a"))
+        #expect(preferences.tapsWindowsKey(deviceID: "saved-b"))
+        #expect(scratch.defaults.dictionary(forKey: CommandTapPreferences.defaultsKey) as? [String: String] == ["saved-a": "off"])
+        #expect(!CommandTapPreferences(defaults: scratch.defaults).tapsWindowsKey(deviceID: "saved-a"))
+
+        preferences.setTapsWindowsKey(true, deviceID: "saved-a")
+        #expect(preferences.tapsWindowsKey(deviceID: "saved-a"))
+        #expect(scratch.defaults.dictionary(forKey: CommandTapPreferences.defaultsKey) as? [String: String] == [:])
+    }
+
+    @Test func theEditSheetStartsOnAndShowsTheSavedChoice() {
+        #expect(DeviceEditModel(device: Fixtures.device(nickname: "Desk")).tapsWindowsKeyForCommand)
+        #expect(!DeviceEditModel(device: Fixtures.device(nickname: "Desk"), tapsWindowsKeyForCommand: false).tapsWindowsKeyForCommand)
+    }
+}
+

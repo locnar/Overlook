@@ -47,6 +47,7 @@ Fixes and improvements in this fork over [rcawston/Overlook](https://github.com/
 
 ## Input and HID
 
+- **Command alone**: ⌘ pressed and let go on its own was dropped, so the target's Start menu couldn't be opened. It now taps the Windows key, unless turned off for that KVM (from jnzn's fork).
 - **Relative mode**: the vertical delta was inverted.
 - **Sub-pixel deltas**: fractional movement was rounded away, so slow movement never moved the remote cursor.
 - **Cursor capture**: the local cursor was never captured in relative mode, so deltas stopped at the screen edge.

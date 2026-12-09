@@ -266,6 +266,9 @@ final class DeviceEditModel: ObservableObject {
     /// "Always type slowly to this KVM": every paste and snippet to it goes with `slow=true`.
     /// Kept on this Mac (`SlowTypingPreferences`), not on the KVM; Save writes it.
     @Published var alwaysTypesSlowly: Bool
+    /// "Pressing ⌘ alone taps the Windows key": on for every KVM unless turned off here. Kept on
+    /// this Mac (`CommandTapPreferences`); Save writes it.
+    @Published var tapsWindowsKeyForCommand: Bool
 
     let device: KVMDevice
     /// The saved device other than this one that has an address, if any.
@@ -273,14 +276,21 @@ final class DeviceEditModel: ObservableObject {
 
     static let namePrompt = "Leave empty to show the address"
     static let typeSlowlyTitle = "Always type slowly to this KVM"
+    static let commandTapTitle = "Pressing ⌘ alone taps the Windows key"
 
-    init(device: KVMDevice, alwaysTypesSlowly: Bool = false, owner: @escaping (DeviceAddress) -> KVMDevice? = { _ in nil }) {
+    init(
+        device: KVMDevice,
+        alwaysTypesSlowly: Bool = false,
+        tapsWindowsKeyForCommand: Bool = true,
+        owner: @escaping (DeviceAddress) -> KVMDevice? = { _ in nil }
+    ) {
         self.device = device
         self.owner = owner
         name = device.nickname ?? ""
         addresses = device.addresses
         selection = nil
         self.alwaysTypesSlowly = alwaysTypesSlowly
+        self.tapsWindowsKeyForCommand = tapsWindowsKeyForCommand
     }
 
     /// `−` removes the selected address, never the last one.
@@ -468,6 +478,10 @@ struct DeviceEditSheet: View {
             Toggle(DeviceEditModel.typeSlowlyTitle, isOn: $model.alwaysTypesSlowly)
                 .toggleStyle(.checkbox)
                 .help("Every paste and snippet to this KVM is typed more slowly, for BIOS and boot screens that drop keys typed at full speed. Kept on this Mac.")
+
+            Toggle(DeviceEditModel.commandTapTitle, isOn: $model.tapsWindowsKeyForCommand)
+                .toggleStyle(.checkbox)
+                .help("⌘ pressed and let go on its own opens the Start menu on Windows, or the app launcher on many Linux desktops. A Mac does nothing with it. Turn it off if the tap gets in your way. Kept on this Mac.")
 
             // Opens Overlook and connects to this KVM, from Shortcuts, a script or a browser.
             if let link = model.link {

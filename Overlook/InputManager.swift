@@ -189,6 +189,8 @@ class InputManager: ObservableObject {
     private let remotePaste = RemotePasteQueue()
     /// The saved KVMs set to always type slowly, on this Mac; the Edit… sheet sets them.
     let slowTypingPreferences: SlowTypingPreferences
+    /// The saved KVMs where ⌘ pressed alone sends nothing; the Edit… sheet sets them.
+    let commandTapPreferences: CommandTapPreferences
     /// The paste being typed, for the window's "Pasting… Stop" notice; nil when none is.
     @Published private(set) var pasteProgress: RemotePasteQueue.Progress?
     /// Keyboard › Type Snippet's runs, one at a time; their text goes through `remotePaste`.
@@ -268,6 +270,10 @@ class InputManager: ObservableObject {
     private var pendingCommandKeyCode: UInt16?
     private var activeCommandKeyCode: UInt16?
     private var commandKeySentToRemote: Bool = false
+    /// Whether the ⌘ being held back was used here (one of Overlook's ⌘ chords or a remote keyboard
+    /// action) or with a click: its release then sends nothing. A ⌘ pressed and let go on its own
+    /// is a tap of the target's Windows/Super key, which opens the Start menu on Windows.
+    private var pendingCommandWasUsed: Bool = false
     private var suppressedKeyUps: Set<UInt16> = []
 
     /// Keys pressed on the target and not yet released, by kvmd key name. Released when capture
@@ -384,6 +390,7 @@ class InputManager: ObservableObject {
         self.log = log ?? SessionLog(destination: .shared)
         bootKeys = BootKeyTapper(preferences: BootKeyPreferences(defaults: defaults), log: self.log)
         slowTypingPreferences = SlowTypingPreferences(defaults: defaults)
+        commandTapPreferences = CommandTapPreferences(defaults: defaults)
         bootKeys.send = { [weak self] key, isDown in
             self?.sendBootKey(key, isDown: isDown)
         }
@@ -688,6 +695,8 @@ class InputManager: ObservableObject {
         if isDown {
             // ⌃⌥-click is the target's: letting go of ⌃⌥ after it does not release the pointer.
             pointerRelease.otherInputPressed()
+            // ⌘-click: letting go of ⌘ afterwards is not a tap of it.
+            if pendingCommandKeyCode != nil { pendingCommandWasUsed = true }
         }
 
         if isRelativeMouseMode {
@@ -1159,7 +1168,17 @@ class InputManager: ObservableObject {
                     pendingCommandKeyCode = keyCode
                     activeCommandKeyCode = nil
                     commandKeySentToRemote = false
+                    pendingCommandWasUsed = false
                     return
+                }
+
+                // ⌘ alone, pressed and let go with nothing else: one tap of the target's
+                // Windows/Super key, which opens the Start menu on Windows.
+                if !commandKeySentToRemote, !pendingCommandWasUsed, kvmTapsWindowsKeyForCommand,
+                   let pending = pendingCommandKeyCode {
+                    bootKeys.operatorPressedKey()
+                    sendKeyEvent(KeyEvent(keyCode: pending, isKeyDown: true, modifiers: [], timestamp: event.timestamp))
+                    sendKeyEvent(KeyEvent(keyCode: pending, isKeyDown: false, modifiers: [], timestamp: event.timestamp))
                 }
 
                 if commandKeySentToRemote {
@@ -1359,6 +1378,7 @@ class InputManager: ObservableObject {
         pendingCommandKeyCode = activeCommandKeyCode ?? pendingCommandKeyCode
         activeCommandKeyCode = nil
         commandKeySentToRemote = false
+        pendingCommandWasUsed = true
     }
 
     private func clearPendingCommandKey() {
@@ -1463,6 +1483,12 @@ class InputManager: ObservableObject {
     /// the Edit… sheet applies from the next paste.
     var kvmAlwaysTypesSlowly: Bool {
         typingDeviceID.map { slowTypingPreferences.alwaysTypesSlowly(deviceID: $0) } ?? false
+    }
+
+    /// Whether ⌘ pressed and let go alone taps the connected KVM's Windows key: on unless turned
+    /// off for it in the Edit… sheet (and always on for a KVM that isn't saved). Read each time.
+    var kvmTapsWindowsKeyForCommand: Bool {
+        typingDeviceID.map { commandTapPreferences.tapsWindowsKey(deviceID: $0) } ?? true
     }
 
     private static let shiftKeys: Set<String> = ["ShiftLeft", "ShiftRight"]
@@ -2722,5 +2748,37 @@ struct PointerReleaseChord: Equatable {
     /// The window stopped being key: what it held is no longer known.
     mutating func reset() {
         self = PointerReleaseChord()
+    }
+}
+
+/// The saved KVMs where ⌘ pressed and let go alone does not tap the target's Windows (Super) key
+/// (the Edit… sheet's "Pressing ⌘ alone taps the Windows key"), on this Mac, in
+/// `AppEnvironment.defaults`: a dictionary from the saved device's id to "off". On for every
+/// other KVM. Kept per device like the boot key, so sync between Macs carries it
+/// (`SyncedSetting.perKVMKeys`).
+@MainActor
+final class CommandTapPreferences {
+    nonisolated static let defaultsKey = "overlook.command_tap.v1"
+    nonisolated static let offValue = "off"
+
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
+    }
+
+    private var choices: [String: String] {
+        (defaults.dictionary(forKey: Self.defaultsKey) as? [String: String]) ?? [:]
+    }
+
+    func tapsWindowsKey(deviceID: String) -> Bool {
+        choices[deviceID] != Self.offValue
+    }
+
+    func setTapsWindowsKey(_ taps: Bool, deviceID: String) {
+        var choices = choices
+        guard (choices[deviceID] != Self.offValue) != taps else { return }
+        choices[deviceID] = taps ? nil : Self.offValue
+        defaults.set(choices, forKey: Self.defaultsKey)
     }
 }

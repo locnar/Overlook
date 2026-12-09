@@ -128,6 +128,7 @@ Once connected:
 - Mouse movement, clicks, dragging, and scroll are forwarded.
 - Keyboard is captured and forwarded.
 - `⌘C` and `⌘V` go to the target; Overlook's own shortcuts are listed in [Keyboard shortcuts](#keyboard-shortcuts).
+- `⌘` pressed and let go on its own taps the target's Windows (Super) key, which opens the Start menu on Windows. A `⌘` used in a shortcut or a click sends no tap. To turn the tap off for a KVM (a Linux desktop whose launcher it opens, say), clear **Pressing ⌘ alone taps the Windows key** in its **Edit…** sheet; that's kept on this Mac and syncs between Macs.
 - Full screen makes this Mac the target's monitor; see [Full-screen controls](#full-screen-controls).
 
 ---
@@ -447,7 +448,7 @@ What syncs:
 - Saved KVMs: each one's nickname, addresses, last-used address, type and capabilities.
 - Certificate pins, so a KVM's certificate is checked on the second Mac from its first connection there. A synced pin never replaces or removes one this Mac already has for an address a saved KVM uses: a KVM whose certificate changed and was trusted again on the other Mac shows the mismatch once on this one too.
 - Snippets, in their order. A secret snippet syncs its name and its switches only: its text stays in the keychain of the Mac it was typed on, and is typed in again on each Mac.
-- Each KVM's boot key, the machine **Power › Wake <name>** wakes, **Always type slowly to this KVM**, and the address pairs answered **Keep separate**.
+- Each KVM's boot key, the machine **Power › Wake <name>** wakes, **Always type slowly to this KVM**, **Pressing ⌘ alone taps the Windows key**, and the address pairs answered **Keep separate**.
 - This Mac's settings: notifications, app appearance, waking the target's display, relative mouse sensitivity and unaccelerated input, trackpad scroll speed, macOS shortcuts to the target, the recording mode and codec, the region outline, Audio, Microphone and Play audio from, video and audio addresses, Show Stats, the Fit this Mac mode, Search for KVM's places to look, and the eject reminder's "Never show me this again".
 
 What doesn't: passwords and sign-in tokens (sign in to each KVM once per Mac), a secret snippet's text, the connection log, screenshots and recordings, window sizes and places, and what belongs to one Mac: the microphone and output devices, the screenshot and recording folders, and the Fit this Mac entry last chosen for each KVM.

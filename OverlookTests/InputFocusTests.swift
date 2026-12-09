@@ -177,6 +177,91 @@ struct InputFocusTests {
         )!
     }
 
+    /// Left Command going down or up.
+    private func leftCommand(down: Bool, window: Int) -> NSEvent {
+        let flags: NSEvent.ModifierFlags = down
+            ? NSEvent.ModifierFlags(rawValue: NSEvent.ModifierFlags.command.rawValue | 0x0008)
+            : []
+        return NSEvent.keyEvent(
+            with: .flagsChanged,
+            location: .zero,
+            modifierFlags: flags,
+            timestamp: 0,
+            windowNumber: window,
+            context: nil,
+            characters: "",
+            charactersIgnoringModifiers: "",
+            isARepeat: false,
+            keyCode: 55
+        )!
+    }
+
+    @Test func commandPressedAndLetGoAloneTapsTheTargetsWindowsKey() {
+        let a = Capture()
+        a.input.windowDidBecomeKey(windowNumber: Self.windowA)
+
+        _ = a.input.routeMonitoredKeyEvent(leftCommand(down: true, window: Self.windowA))
+        #expect(a.sent.isEmpty)
+        _ = a.input.routeMonitoredKeyEvent(leftCommand(down: false, window: Self.windowA))
+
+        #expect(a.sent == [.key(55, isDown: true), .key(55, isDown: false)])
+    }
+
+    @Test func commandWithAnotherKeySendsTheChordNotATap() {
+        let a = Capture()
+        a.input.windowDidBecomeKey(windowNumber: Self.windowA)
+
+        _ = a.input.routeMonitoredKeyEvent(leftCommand(down: true, window: Self.windowA))
+        _ = a.input.routeMonitoredKeyEvent(key(0, down: true, window: Self.windowA, flags: [.command]))
+        _ = a.input.routeMonitoredKeyEvent(key(0, down: false, window: Self.windowA, flags: [.command]))
+        _ = a.input.routeMonitoredKeyEvent(leftCommand(down: false, window: Self.windowA))
+
+        #expect(a.sent == [.key(55, isDown: true), .key(0, isDown: true), .key(0, isDown: false), .key(55, isDown: false)])
+    }
+
+    @Test func commandUsedForOverlooksOwnChordSendsNothing() {
+        let a = Capture()
+        var shortcuts: [String] = []
+        a.input.onLocalShortcut = { shortcuts.append("\($0)") }
+        a.input.windowDidBecomeKey(windowNumber: Self.windowA)
+
+        _ = a.input.routeMonitoredKeyEvent(leftCommand(down: true, window: Self.windowA))
+        _ = a.input.routeMonitoredKeyEvent(key(1, down: true, window: Self.windowA, flags: [.command, .shift]))
+        _ = a.input.routeMonitoredKeyEvent(key(1, down: false, window: Self.windowA, flags: [.command, .shift]))
+        _ = a.input.routeMonitoredKeyEvent(leftCommand(down: false, window: Self.windowA))
+
+        #expect(shortcuts == ["saveScreenshot"])
+        #expect(a.sent.isEmpty)
+    }
+
+    @Test func aKVMSetNotToTapSendsNothingForCommandAlone() {
+        let a = Capture()
+        a.input.windowDidBecomeKey(windowNumber: Self.windowA)
+        a.input.setTypingDevice(id: "saved-a", isSaved: true)
+        a.input.commandTapPreferences.setTapsWindowsKey(false, deviceID: "saved-a")
+
+        _ = a.input.routeMonitoredKeyEvent(leftCommand(down: true, window: Self.windowA))
+        _ = a.input.routeMonitoredKeyEvent(leftCommand(down: false, window: Self.windowA))
+        #expect(a.sent.isEmpty)
+
+        // Another KVM keeps the tap.
+        a.input.setTypingDevice(id: "saved-b", isSaved: true)
+        _ = a.input.routeMonitoredKeyEvent(leftCommand(down: true, window: Self.windowA))
+        _ = a.input.routeMonitoredKeyEvent(leftCommand(down: false, window: Self.windowA))
+        #expect(a.sent == [.key(55, isDown: true), .key(55, isDown: false)])
+    }
+
+    @Test func commandAloneInViewOnlySendsNothing() {
+        let a = Capture()
+        a.input.windowDidBecomeKey(windowNumber: Self.windowA)
+        a.input.setViewOnly(true)
+
+        _ = a.input.routeMonitoredKeyEvent(leftCommand(down: true, window: Self.windowA))
+        _ = a.input.routeMonitoredKeyEvent(leftCommand(down: false, window: Self.windowA))
+
+        #expect(!a.sent.contains(.key(55, isDown: true)))
+    }
+
     @Test func anotherWindowsKeysArePassedOnUntouched() {
         let a = Capture()
         a.input.windowDidBecomeKey(windowNumber: Self.windowA)

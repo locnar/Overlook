@@ -328,7 +328,8 @@ struct ContentView: View {
                             let catalog = kvmDeviceManager
                             editingDevice = DeviceEditModel(
                                 device: device,
-                                alwaysTypesSlowly: inputManager.slowTypingPreferences.alwaysTypesSlowly(deviceID: device.id)
+                                alwaysTypesSlowly: inputManager.slowTypingPreferences.alwaysTypesSlowly(deviceID: device.id),
+                                tapsWindowsKeyForCommand: inputManager.commandTapPreferences.tapsWindowsKey(deviceID: device.id)
                             ) { address in
                                 catalog.owner(of: address, excludingID: device.id)
                             }
@@ -557,6 +558,7 @@ struct ContentView: View {
                         selectedAddress = saved.address
                         // By the saved id: a device saved by this Save has just been given one.
                         inputManager.slowTypingPreferences.setAlwaysTypesSlowly(model.alwaysTypesSlowly, deviceID: saved.id)
+                        inputManager.commandTapPreferences.setTapsWindowsKey(model.tapsWindowsKeyForCommand, deviceID: saved.id)
                     }
                     editingDevice = nil
                 },
