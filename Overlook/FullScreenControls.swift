@@ -50,6 +50,7 @@ enum FullScreenControlsLayout {
 struct FullScreenControls: View {
     @ObservedObject var model: FullScreenControlsModel
     @EnvironmentObject private var captureManager: CaptureManager
+    @EnvironmentObject private var session: ConsoleSession
     let isConnected: Bool
     let onConnections: () -> Void
     let onLog: () -> Void
@@ -90,6 +91,18 @@ struct FullScreenControls: View {
                     .consoleControlIcon()
             }
             .help("Connections")
+
+            Divider()
+                .frame(height: 18)
+
+            // The sound: mute, and the volume slider.
+            PlaybackMuteButton(level: session.playbackLevel, audio: session.webRTCManager.audioPreferences, isConnected: isConnected)
+            PlaybackVolumeButton(
+                level: session.playbackLevel,
+                audio: session.webRTCManager.audioPreferences,
+                isConnected: isConnected,
+                deviceName: session.connection.connectedDevice?.displayName
+            )
 
             Divider()
                 .frame(height: 18)

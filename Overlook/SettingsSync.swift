@@ -414,7 +414,7 @@ struct SyncedSetting {
     /// decides whether this Mac offers to refit the KVM's EDID to its own screen.
     static let perKVMKeys = [
         BootKeyPreferences.defaultsKey, WakeTargetPreferences.defaultsKey, SlowTypingPreferences.defaultsKey,
-        CommandTapPreferences.defaultsKey,
+        CommandTapPreferences.defaultsKey, PlaybackLevelPreferences.volumeKey, PlaybackLevelPreferences.mutedKey,
     ]
 
     /// Overlook's settings on this Mac that sync. Not synced: the audio devices and capture

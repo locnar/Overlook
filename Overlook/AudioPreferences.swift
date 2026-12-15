@@ -115,3 +115,139 @@ final class SessionAudioRouter {
             }
     }
 }
+
+// MARK: - The toolbar's sound button
+
+/// The volume slider's position turned into the gain applied to the output.
+enum PlaybackLevel {
+    /// Squared, so the slider's lower half isn't all near-silence: hearing follows loudness
+    /// roughly logarithmically, and a straight line puts most of the audible change at the bottom.
+    static func gain(forVolume volume: Double) -> Double {
+        let clamped = min(max(volume, 0), 1)
+        return clamped * clamped
+    }
+
+    /// The speaker drawn on the button: crossed out while muted, at zero, or while Audio is off.
+    static func symbolName(volume: Double, isMuted: Bool, isAudioOn: Bool) -> String {
+        if !isAudioOn || isMuted || volume <= 0 { return "speaker.slash" }
+        return volume < 0.5 ? "speaker.wave.1" : "speaker.wave.2"
+    }
+}
+
+/// Each saved KVM's volume and mute, on this Mac, in `AppEnvironment.defaults`: dictionaries
+/// from the saved device's id to the volume in whole percent ("80"), and to "on" while muted.
+/// A KVM with neither plays at full volume. Kept per device like the boot key, so sync between
+/// Macs carries them (`SyncedSetting.perKVMKeys`).
+@MainActor
+final class PlaybackLevelPreferences {
+    nonisolated static let volumeKey = "overlook.playback_volume.v1"
+    nonisolated static let mutedKey = "overlook.playback_muted.v1"
+
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
+    }
+
+    private func choices(_ key: String) -> [String: String] {
+        (defaults.dictionary(forKey: key) as? [String: String]) ?? [:]
+    }
+
+    func volume(deviceID: String) -> Double {
+        guard let percent = choices(Self.volumeKey)[deviceID].flatMap(Int.init) else { return 1 }
+        return Double(min(max(percent, 0), 100)) / 100
+    }
+
+    func isMuted(deviceID: String) -> Bool {
+        choices(Self.mutedKey)[deviceID] == "on"
+    }
+
+    func setVolume(_ volume: Double, deviceID: String) {
+        let percent = Int((min(max(volume, 0), 1) * 100).rounded())
+        var choices = choices(Self.volumeKey)
+        let value = percent == 100 ? nil : String(percent)
+        guard choices[deviceID] != value else { return }
+        choices[deviceID] = value
+        defaults.set(choices, forKey: Self.volumeKey)
+    }
+
+    func setMuted(_ muted: Bool, deviceID: String) {
+        var choices = choices(Self.mutedKey)
+        let value = muted ? "on" : nil
+        guard choices[deviceID] != value else { return }
+        choices[deviceID] = value
+        defaults.set(choices, forKey: Self.mutedKey)
+    }
+}
+
+/// One window's sound button: mute and volume for the KVM it shows, remembered for that KVM
+/// when it is saved (`PlaybackLevelPreferences`), for the connection only when it isn't. Every
+/// change goes to `apply` (the session points it at its stream). Only the KVM's sound: the
+/// microphone is Settings › Audio's.
+@MainActor
+final class PlaybackLevelModel: ObservableObject {
+    @Published private(set) var volume: Double = 1
+    @Published private(set) var isMuted = false
+    /// The saved KVM whose level this is; nil while none is connected or it isn't saved.
+    private(set) var deviceID: String?
+
+    let preferences: PlaybackLevelPreferences
+    var apply: ((_ muted: Bool, _ volume: Double) -> Void)? {
+        didSet { push() }
+    }
+
+    init(preferences: PlaybackLevelPreferences) {
+        self.preferences = preferences
+    }
+
+    private var followed: (id: String?, isSaved: Bool)?
+
+    /// The KVM the window now shows: its remembered level, or full volume and not muted. The
+    /// same KVM again (the connection republishing it) changes nothing.
+    func follow(deviceID: String?, isSaved: Bool) {
+        if let followed, followed.id == deviceID, followed.isSaved == isSaved { return }
+        followed = (deviceID, isSaved)
+        let id = isSaved ? deviceID : nil
+        self.deviceID = id
+        volume = id.map { preferences.volume(deviceID: $0) } ?? 1
+        isMuted = id.map { preferences.isMuted(deviceID: $0) } ?? false
+        push()
+    }
+
+    /// The speaker: mute, or unmute. Unmuting at zero volume brings the slider back up, so the
+    /// click is heard.
+    func toggleMute() {
+        if isMuted || volume <= 0 {
+            isMuted = false
+            if volume <= 0 { volume = 0.5 }
+        } else {
+            isMuted = true
+        }
+        save()
+    }
+
+    func setMuted(_ muted: Bool) {
+        guard muted != isMuted else { return }
+        isMuted = muted
+        save()
+    }
+
+    /// The slider. Moving it while muted unmutes, as the Mac's own volume does.
+    func setVolume(_ newVolume: Double) {
+        volume = min(max(newVolume, 0), 1)
+        if isMuted, volume > 0 { isMuted = false }
+        save()
+    }
+
+    private func save() {
+        if let deviceID {
+            preferences.setVolume(volume, deviceID: deviceID)
+            preferences.setMuted(isMuted, deviceID: deviceID)
+        }
+        push()
+    }
+
+    private func push() {
+        apply?(isMuted, volume)
+    }
+}

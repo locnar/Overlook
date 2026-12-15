@@ -708,6 +708,21 @@ struct ContentView: View {
                 ToolbarSpacer(.fixed)
             }
 
+            // The sound: the speaker mutes, the arrow opens the volume slider. One pill of its own.
+            ToolbarItemGroup(placement: .automatic) {
+                PlaybackMuteButton(level: session.playbackLevel, audio: webRTCManager.audioPreferences, isConnected: isConnected)
+                PlaybackVolumeButton(
+                    level: session.playbackLevel,
+                    audio: webRTCManager.audioPreferences,
+                    isConnected: isConnected,
+                    deviceName: connection.connectedDevice?.displayName
+                )
+            }
+
+            if #available(macOS 26.0, *) {
+                ToolbarSpacer(.fixed)
+            }
+
             // Region first: it frames what the next two capture; the mode pop-up belongs to
             // the record button, so it stays next to it.
             ToolbarItemGroup(placement: .automatic) {

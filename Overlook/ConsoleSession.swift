@@ -70,6 +70,8 @@ final class ConsoleSession: ObservableObject {
     @Published private(set) var connectCount = 0
     /// The refit offer this session's window shows after a connect.
     let refitOffer = RefitOfferModel()
+    /// The toolbar's sound button: this window's mute and volume, remembered per KVM.
+    let playbackLevel: PlaybackLevelModel
     /// The video's phase and whether the connection is slow: the title's dot and note, the notice
     /// over the video, the stats display and the menu-bar icon.
     let connectionHealth = ConnectionHealthModel()
@@ -146,6 +148,7 @@ final class ConsoleSession: ObservableObject {
             preferences: capturePreferences
         )
         panels = PanelPresentation(defaults: defaults)
+        playbackLevel = PlaybackLevelModel(preferences: PlaybackLevelPreferences(defaults: defaults))
         files = KVMFilesModel { [weak connection] in connection?.glkvmClient }
         files.follow(connection.$glkvmClient.eraseToAnyPublisher())
         power = TargetPowerModel(defaults: defaults) { [weak connection] in connection?.glkvmClient }
@@ -213,6 +216,17 @@ final class ConsoleSession: ObservableObject {
         connection.$connectedDevice
             .sink { [weak bootKeys] device in
                 bootKeys?.setDevice(id: device?.id, isSaved: device?.isSaved ?? false)
+            }
+            .store(in: &cancellables)
+
+        // The sound button's level goes to the stream, and follows the KVM the window shows.
+        playbackLevel.apply = { [weak webRTCManager] muted, volume in
+            webRTCManager?.setOperatorPlayback(muted: muted, volume: volume)
+        }
+        let level = playbackLevel
+        connection.$connectedDevice
+            .sink { [weak level] device in
+                level?.follow(deviceID: device?.id, isSaved: device?.isSaved ?? false)
             }
             .store(in: &cancellables)
 

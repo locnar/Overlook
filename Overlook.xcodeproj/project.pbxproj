@@ -77,6 +77,7 @@
 		0100002B /* CaptureManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0200002D /* CaptureManager.swift */; };
 		0100002C /* CaptureViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0200002E /* CaptureViews.swift */; };
 		5EE3E317AABF45324A6C446E /* TimeLapse.swift in Sources */ = {isa = PBXBuildFile; fileRef = B07BD5F79DE59A1A650D6D56 /* TimeLapse.swift */; };
+		2BD68120B72DDFA7364E1909 /* PlaybackLevelViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07AE62EF2813B8CF527FE7EA /* PlaybackLevelViews.swift */; };
 		0100002D /* ConnectionLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0200002F /* ConnectionLog.swift */; };
 		0100002E /* ConnectionLogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02000030 /* ConnectionLogView.swift */; };
 		0100002F /* ConnectionLogPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02000031 /* ConnectionLogPanel.swift */; };
@@ -253,6 +254,7 @@
 		0200002D /* CaptureManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureManager.swift; sourceTree = "<group>"; };
 		0200002E /* CaptureViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureViews.swift; sourceTree = "<group>"; };
 		B07BD5F79DE59A1A650D6D56 /* TimeLapse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeLapse.swift; sourceTree = "<group>"; };
+		07AE62EF2813B8CF527FE7EA /* PlaybackLevelViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackLevelViews.swift; sourceTree = "<group>"; };
 		0200002F /* ConnectionLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionLog.swift; sourceTree = "<group>"; };
 		02000030 /* ConnectionLogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionLogView.swift; sourceTree = "<group>"; };
 		02000031 /* ConnectionLogPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionLogPanel.swift; sourceTree = "<group>"; };
@@ -423,6 +425,7 @@
 				0200002D /* CaptureManager.swift */,
 				0200002E /* CaptureViews.swift */,
 				B07BD5F79DE59A1A650D6D56 /* TimeLapse.swift */,
+				07AE62EF2813B8CF527FE7EA /* PlaybackLevelViews.swift */,
 				02000032 /* PanelPresentation.swift */,
 				02000031 /* ConnectionLogPanel.swift */,
 				02000030 /* ConnectionLogView.swift */,
@@ -722,6 +725,7 @@
 				0100002B /* CaptureManager.swift in Sources */,
 				0100002C /* CaptureViews.swift in Sources */,
 				5EE3E317AABF45324A6C446E /* TimeLapse.swift in Sources */,
+				2BD68120B72DDFA7364E1909 /* PlaybackLevelViews.swift in Sources */,
 				01000030 /* PanelPresentation.swift in Sources */,
 				0100002F /* ConnectionLogPanel.swift in Sources */,
 				0100002E /* ConnectionLogView.swift in Sources */,

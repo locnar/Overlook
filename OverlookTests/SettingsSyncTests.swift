@@ -683,6 +683,8 @@ struct SettingsSyncSettingsTests {
         #expect(Set(keys).count == keys.count)
         #expect(keys.contains(NotificationPreferences.Keys.enabled))
         #expect(keys.contains(NotificationKind.pictureBack.defaultsKey))
-        #expect(SyncedSetting.perKVMKeys == ["overlook.boot_key.v1", "overlook.wake_default.v1", "overlook.slow_typing.v1", "overlook.command_tap.v1"])
+        #expect(SyncedSetting.perKVMKeys == ["overlook.boot_key.v1", "overlook.wake_default.v1", "overlook.slow_typing.v1", "overlook.command_tap.v1",
+            "overlook.playback_volume.v1", "overlook.playback_muted.v1",
+        ])
     }
 }

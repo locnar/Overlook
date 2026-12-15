@@ -124,6 +124,9 @@ final class WebRTCAudioDevice: NSObject, RTCAudioDevice {
     /// receives. Written on the main thread with no lock: a Bool is written whole, and a stale read
     /// costs at most one buffer of sound or silence, which no lock on the render thread is worth.
     var isOutputMuted = false
+    /// The gain on what the output device receives, 0 to 1 (`PlaybackLevel.gain`), applied after
+    /// the recording tap like the mute: the toolbar's volume. Written like `isOutputMuted`.
+    var outputVolume: Float = 1
 
     /// The CoreAudio devices the units are bound to. Following the system default means resolving
     /// it when a unit is set up; when the devices change, `moveUnitsToCurrentDevices()` moves the
@@ -651,7 +654,7 @@ private func playoutRenderCallback(
     // jitter buffer and decoder and before the HAL — and before a muted window's output is
     // silenced. The tap copies and returns.
     let tap = status == noErr ? device.playoutTap : nil
-    WebRTCAudioDevice.finishPlayout(ioData, flags: ioActionFlags, isMuted: device.isOutputMuted) { buffers in
+    WebRTCAudioDevice.finishPlayout(ioData, flags: ioActionFlags, isMuted: device.isOutputMuted, volume: device.outputVolume) { buffers in
         tap?.handlePlayoutAudio(
             buffers,
             frameCount: inNumberFrames,
@@ -671,10 +674,23 @@ extension WebRTCAudioDevice {
         _ ioData: UnsafeMutablePointer<AudioBufferList>,
         flags: UnsafeMutablePointer<AudioUnitRenderActionFlags>,
         isMuted: Bool,
+        volume: Float = 1,
         tap: (UnsafePointer<AudioBufferList>) -> Void
     ) {
         tap(UnsafePointer(ioData))
-        guard isMuted else { return }
+        if !isMuted, volume >= 1 { return }
+        if !isMuted, volume > 0 {
+            // 16-bit samples (`makeLinearPCMFormat`), scaled in place; the gain is at most 1, so
+            // nothing clips. No allocation: this runs on the render thread.
+            for buffer in UnsafeMutableAudioBufferListPointer(ioData) {
+                guard let data = buffer.mData else { continue }
+                let samples = data.assumingMemoryBound(to: Int16.self)
+                for index in 0..<Int(buffer.mDataByteSize) / MemoryLayout<Int16>.size {
+                    samples[index] = Int16(Float(samples[index]) * volume)
+                }
+            }
+            return
+        }
         for buffer in UnsafeMutableAudioBufferListPointer(ioData) {
             if let data = buffer.mData {
                 memset(data, 0, Int(buffer.mDataByteSize))

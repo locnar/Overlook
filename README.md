@@ -272,6 +272,10 @@ Closing a window disconnects it. If it is recording, Overlook asks first; stoppi
 
 Audio plays from the active window only (the one in front, or the one you used last) unless **Settings › Audio › Play audio from** is set to **All windows**. The setting is the same for every window and takes effect at once; the other windows stay connected, muted, and still record their audio. The microphone always goes to the active window only.
 
+### Sound
+
+The speaker in the toolbar (also in the full-screen controls bar) mutes and unmutes the KVM's sound in this window; it's crossed out while muted. The arrow beside it opens a volume slider with the level in percent and a **Mute** checkbox. Moving the slider while muted unmutes, and unmuting at zero sets it to 50%. Both are kept for each saved KVM on this Mac and sync between Macs; a KVM that isn't saved keeps them until you disconnect. They change only what you hear: recordings and time-lapses keep the KVM's sound at full level, and the microphone isn't affected. The button is greyed out while disconnected, or while **Settings › Audio** has Audio off.
+
 A window you can't see (minimized, on another desktop, or covered by other windows) doesn't draw its video, which saves CPU and GPU. Everything else carries on: audio, recording, screenshots and stream stats, and the picture is current the moment the window comes back.
 
 ### Connect from Shortcuts or a link
@@ -448,7 +452,7 @@ What syncs:
 - Saved KVMs: each one's nickname, addresses, last-used address, type and capabilities.
 - Certificate pins, so a KVM's certificate is checked on the second Mac from its first connection there. A synced pin never replaces or removes one this Mac already has for an address a saved KVM uses: a KVM whose certificate changed and was trusted again on the other Mac shows the mismatch once on this one too.
 - Snippets, in their order. A secret snippet syncs its name and its switches only: its text stays in the keychain of the Mac it was typed on, and is typed in again on each Mac.
-- Each KVM's boot key, the machine **Power › Wake <name>** wakes, **Always type slowly to this KVM**, **Pressing ⌘ alone taps the Windows key**, and the address pairs answered **Keep separate**.
+- Each KVM's boot key, the machine **Power › Wake <name>** wakes, **Always type slowly to this KVM**, **Pressing ⌘ alone taps the Windows key**, each KVM's sound volume and mute, and the address pairs answered **Keep separate**.
 - This Mac's settings: notifications, app appearance, waking the target's display, relative mouse sensitivity and unaccelerated input, trackpad scroll speed, macOS shortcuts to the target, the recording mode and codec, the region outline, Audio, Microphone and Play audio from, video and audio addresses, Show Stats, the Fit this Mac mode, Search for KVM's places to look, and the eject reminder's "Never show me this again".
 
 What doesn't: passwords and sign-in tokens (sign in to each KVM once per Mac), a secret snippet's text, the connection log, screenshots and recordings, window sizes and places, and what belongs to one Mac: the microphone and output devices, the screenshot and recording folders, and the Fit this Mac entry last chosen for each KVM.

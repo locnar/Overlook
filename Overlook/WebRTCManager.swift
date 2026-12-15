@@ -574,8 +574,26 @@ class WebRTCManager: NSObject, ObservableObject {
     func setAudioRoute(_ route: AudioRoute) {
         guard route != audioRoute else { return }
         audioRoute = route
-        customAudioDevice?.isOutputMuted = !route.playsAudio
+        applyOutputLevel()
         applyMicrophoneRoute(micEnabled: micEnabled)
+    }
+
+    /// The operator's mute and volume for this window: the toolbar's sound button
+    /// (`PlaybackLevelModel`). On top of the route: a window that doesn't play stays silent
+    /// whatever these say. Like the route, applied at the output, after the recording tap, so a
+    /// recording keeps the KVM's sound at full level.
+    private(set) var operatorMuted = false
+    private(set) var operatorVolume: Double = 1
+
+    func setOperatorPlayback(muted: Bool, volume: Double) {
+        operatorMuted = muted
+        operatorVolume = min(max(volume, 0), 1)
+        applyOutputLevel()
+    }
+
+    private func applyOutputLevel() {
+        customAudioDevice?.isOutputMuted = !audioRoute.playsAudio || operatorMuted
+        customAudioDevice?.outputVolume = Float(PlaybackLevel.gain(forVolume: operatorVolume))
     }
 
     private func applyMicrophoneRoute(micEnabled: Bool) {
@@ -627,8 +645,8 @@ class WebRTCManager: NSObject, ObservableObject {
             log: log,
             ownChanges: audioOwnChanges
         )
-        audioDevice.isOutputMuted = !audioRoute.playsAudio
         customAudioDevice = audioDevice
+        applyOutputLevel()
 
         let factory = WebRTCFactoryBuilder.makeFactory(with: audioDevice)
         if adapters != .standard {
@@ -3151,6 +3169,8 @@ final class WebRTCManager: NSObject, ObservableObject {
     }
 
     var isPlaybackMuted: Bool { !audioRoute.playsAudio }
+
+    func setOperatorPlayback(muted: Bool, volume: Double) {}
 
     var readVideoMode: GLKVMVideoMode.Reader?
 
