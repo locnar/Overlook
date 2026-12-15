@@ -81,8 +81,8 @@ struct FitThisMacMeasurementTests {
         #expect(areas.fit(.maximized, mode: .points)?.detail == "1728×944 · 60 Hz")
         #expect(areas.fit(.fullScreen, mode: .pixelsSharp)?.detail == "3456×2160 · 30 Hz")
         #expect(areas.fit(.maximized, mode: .pixelsSharp)?.detail == "3456×1904 · 30 Hz")
-        #expect(areas.fit(.fullScreen, mode: .pixelsSmooth)?.detail == "2704×1680 · 60 Hz")
-        #expect(areas.fit(.maximized, mode: .pixelsSmooth)?.detail == "2880×1584 · 60 Hz")
+        #expect(areas.fit(.fullScreen, mode: .pixelsSmooth)?.detail == "2672×1664 · 50 Hz")
+        #expect(areas.fit(.maximized, mode: .pixelsSmooth)?.detail == "2848×1568 · 50 Hz")
     }
 
     @Test func theChromeIsTheFrameLessTheContentLayoutRect() {
@@ -208,15 +208,15 @@ struct FitThisMacPickerTests {
 
     @Test func anOverlookEDIDForAnotherSizeShowsTheDisabledRowNotCustom() throws {
         let (fixture, actions, fit) = try makeActions()
-        fixture.model.currentEdid = hex(2704, 1680, 60)
+        fixture.model.currentEdid = hex(2672, 1664, 50)
         actions.syncEdidSelectionFromCurrent()
         #expect(fixture.model.selectedEdidOption == FitThisMacTarget.otherScreenOptionID)
-        #expect(fixture.model.fittedElsewhere == FittedEDID(width: 2704, height: 1680, refreshHz: 60))
+        #expect(fixture.model.fittedElsewhere == FittedEDID(width: 2672, height: 1664, refreshHz: 50))
 
         let rows = EDIDPicker.rows(fullScreen: fit.fit(.fullScreen), maximized: fit.fit(.maximized), fittedElsewhere: fixture.model.fittedElsewhere)
         #expect(rows.contains(.entry(
             id: FitThisMacTarget.otherScreenOptionID,
-            title: DeviceMenuTitle(name: "Fitted for another screen", address: "2704×1680 · 60 Hz"),
+            title: DeviceMenuTitle(name: "Fitted for another screen", address: "2672×1664 · 50 Hz"),
             isEnabled: false
         )))
 
@@ -286,7 +286,7 @@ struct FitThisMacPickerTests {
     }
 
     @Test func eachModeAppliesItsOwnSize() async throws {
-        for (mode, expected) in [(FitThisMac.Mode.pixelsSharp, hex(3456, 2160, 30)), (.pixelsSmooth, hex(2704, 1680, 60))] {
+        for (mode, expected) in [(FitThisMac.Mode.pixelsSharp, hex(3456, 2160, 30)), (.pixelsSmooth, hex(2672, 1664, 50))] {
             let (device, current) = edidDevice(initial: "")
             let fixture = try SettingsPanelFixture(device: device, config: [:])
             let fit = FitThisMacModel(defaults: fixture.scratch.defaults)
@@ -333,7 +333,7 @@ struct FitThisMacPickerTests {
         let rows = EDIDPicker.rows(
             fullScreen: fitAreas.fit(.fullScreen, mode: .points),
             maximized: fitAreas.fit(.maximized, mode: .points),
-            fittedElsewhere: FittedEDID(width: 2704, height: 1680, refreshHz: 60)
+            fittedElsewhere: FittedEDID(width: 2672, height: 1664, refreshHz: 50)
         )
         let button = EDIDPopUpNSButton(frame: NSRect(x: 0, y: 0, width: 320, height: 24), pullsDown: false)
         EDIDPopUpButton.build(rows, into: button)
@@ -342,7 +342,7 @@ struct FitThisMacPickerTests {
         #expect(items[0].isSectionHeader)
         // An attributed title replaces the plain one: the row reads name, tab, size.
         #expect(items[3].representedObject as? String == FitThisMacTarget.otherScreenOptionID)
-        #expect(items[3].attributedTitle?.string == "Fitted for another screen\t2704×1680 · 60 Hz")
+        #expect(items[3].attributedTitle?.string == "Fitted for another screen\t2672×1664 · 50 Hz")
         #expect(!items[3].isEnabled)
         #expect(items[4].isSeparatorItem)
         #expect(EDIDPopUpButton.itemIndex(of: FitThisMacTarget.maximized.optionID, in: items) == 2)

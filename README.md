@@ -313,7 +313,7 @@ The KVM's panel › Video › EDID starts with **Fit this Mac**: **Full screen**
 
 - **Points** (default): no scaling needed on the target, 60 Hz.
 - **Pixels – Sharp**: Retina detail, at up to 30 Hz. Needs about 200% display scaling on the target.
-- **Pixels – Smooth**: the largest size that runs at 60 Hz.
+- **Pixels – Smooth**: the largest size that runs at 50 or 60 Hz (60 Hz when both give the same size). The KVM's capture falls behind on larger modes at these rates, so they're held to 241.5 MHz and an 88.8 kHz line rate, what GL.iNet's own 2560×1440 at 60 Hz preset uses. A 30 Hz mode may go up to 297 MHz.
 
 Sizes are worked out for the window's screen, as multiples of 16, with a thin black border for what's left over. Choosing one makes the target re-detect its display. When you connect from a Mac whose screen differs from the one the KVM was fitted for, Overlook offers **Refit for this Mac**.
 

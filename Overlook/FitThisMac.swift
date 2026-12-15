@@ -14,8 +14,8 @@ enum FitThisMac {
         /// at which the full size fits, or, when it does not fit even at 30 Hz, the largest size
         /// that does.
         case pixelsSharp
-        /// One target pixel per screen pixel where possible, at 60 Hz: the largest size that fits
-        /// at 60 Hz.
+        /// One target pixel per screen pixel where possible, at 50 or 60 Hz: the largest size that
+        /// fits at either, 60 Hz when both give the same size.
         case pixelsSmooth
 
         /// The segmented control's label.
@@ -31,9 +31,18 @@ enum FitThisMac {
         var usesPixels: Bool { self != .points }
     }
 
-    /// The highest pixel clock, in MHz, a mode may need (CVT reduced blanking). 297 MHz is what
-    /// GL.iNet's own 3840×2160 at 30 Hz preset uses; Michael's hand test will confirm or change it.
+    /// The highest pixel clock, in MHz, a 30 Hz mode may need (CVT reduced blanking). 297 MHz is
+    /// what GL.iNet's own 3840×2160 at 30 Hz preset uses; 3408×2128 at 30 Hz (230.75 MHz) runs for
+    /// hours on an RM1PE.
     static let ceilingMHz = 297.0
+
+    /// The limits for a 50 or 60 Hz mode, which the KVM's capture falls behind on well before
+    /// 297 MHz. Measured on an RM1PE on 2026-12-08: GL.iNet's 2560×1440 at 59.95 Hz preset
+    /// (241.5 MHz, 88.8 kHz) captured at 60 fps; 2688×1680 (295.25 MHz, 103.7 kHz) and 2736×1648
+    /// (294.5 MHz, 101.7 kHz) at 60 Hz captured 10 fps and stalled. Both the clock and the line
+    /// rate are held to what was seen working, since which one the capture runs out of is not known.
+    static let fastCeilingMHz = 241.5
+    static let fastLineRateCeilingKHz = 88.8
 
     /// The rates tried, best first.
     static let refreshRates = [60, 50, 30]
@@ -72,8 +81,19 @@ enum FitThisMac {
             let lowest = refreshRates[refreshRates.count - 1]
             return sizes.first { fits($0, at: lowest) }.map { make($0, rate: lowest, area: (width, height)) }
         case .pixelsSmooth:
-            let rate = refreshRates[0]
-            return sizes.first { fits($0, at: rate) }.map { make($0, rate: rate, area: (width, height)) }
+            // The larger picture of the two rates; 60 Hz when they come out the same size.
+            let at60 = sizes.first { fits($0, at: 60) }
+            let at50 = sizes.first { fits($0, at: 50) }
+            switch (at60, at50) {
+            case let (fast?, slower?) where slower.width > fast.width:
+                return make(slower, rate: 50, area: (width, height))
+            case let (fast?, _):
+                return make(fast, rate: 60, area: (width, height))
+            case let (nil, slower?):
+                return make(slower, rate: 50, area: (width, height))
+            case (nil, nil):
+                return nil
+            }
         }
     }
 
@@ -99,8 +119,14 @@ enum FitThisMac {
         }
     }
 
-    private static func fits(_ size: (width: Int, height: Int), at rate: Int) -> Bool {
-        CVTReducedBlanking(width: size.width, height: size.height, refreshHz: rate).pixelClockMHz <= ceilingMHz
+    /// Whether the KVM can capture `size` at `rate`: under 297 MHz at 30 Hz, and under the
+    /// measured clock and line rate at 50 and 60 Hz.
+    static func fits(_ size: (width: Int, height: Int), at rate: Int) -> Bool {
+        let timing = CVTReducedBlanking(width: size.width, height: size.height, refreshHz: rate)
+        if rate > 30 {
+            return timing.pixelClockMHz <= fastCeilingMHz && timing.hFrequencyKHz <= fastLineRateCeilingKHz
+        }
+        return timing.pixelClockMHz <= ceilingMHz
     }
 
     private static func make(_ size: (width: Int, height: Int), rate: Int, area: (width: Int, height: Int)) -> Fit {

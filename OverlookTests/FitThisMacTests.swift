@@ -18,23 +18,28 @@ struct FitCase: Sendable, CustomTestStringConvertible {
         // 16-inch MacBook Pro, full screen below the notch: 1728×1080 pt, 3456×2160 px.
         FitCase(areaWidth: 1728, areaHeight: 1080, mode: .points, width: 1728, height: 1072, refreshHz: 60, pixelClockKHz: 124_750),
         FitCase(areaWidth: 3456, areaHeight: 2160, mode: .pixelsSharp, width: 3456, height: 2160, refreshHz: 30, pixelClockKHz: 237_500),
-        FitCase(areaWidth: 3456, areaHeight: 2160, mode: .pixelsSmooth, width: 2704, height: 1680, refreshHz: 60, pixelClockKHz: 296_750),
-        // 16-inch, a maximized window's content area: 1728×958 pt, 3456×1916 px. Smooth lands on
-        // exactly 297.00 MHz once the clock is rounded down to its 0.25 MHz step, so 2880 wide fits.
+        // Smooth: 50 Hz gives a larger picture than 60 under the 241.5 MHz / 88.8 kHz limits.
+        FitCase(areaWidth: 3456, areaHeight: 2160, mode: .pixelsSmooth, width: 2672, height: 1664, refreshHz: 50, pixelClockKHz: 241_250),
+        // 16-inch, a maximized window's content area: 1728×958 pt, 3456×1916 px.
         FitCase(areaWidth: 1728, areaHeight: 958, mode: .points, width: 1728, height: 944, refreshHz: 60, pixelClockKHz: 109_750),
         FitCase(areaWidth: 3456, areaHeight: 1916, mode: .pixelsSharp, width: 3456, height: 1904, refreshHz: 30, pixelClockKHz: 209_250),
-        FitCase(areaWidth: 3456, areaHeight: 1916, mode: .pixelsSmooth, width: 2880, height: 1584, refreshHz: 60, pixelClockKHz: 297_000),
+        FitCase(areaWidth: 3456, areaHeight: 1916, mode: .pixelsSmooth, width: 2848, height: 1568, refreshHz: 50, pixelClockKHz: 241_250),
         // 14-inch MacBook Pro full screen: 1512×945 pt, 3024×1890 px.
         FitCase(areaWidth: 1512, areaHeight: 945, mode: .points, width: 1504, height: 928, refreshHz: 60, pixelClockKHz: 95_250),
         FitCase(areaWidth: 3024, areaHeight: 1890, mode: .pixelsSharp, width: 3024, height: 1888, refreshHz: 30, pixelClockKHz: 182_750),
-        FitCase(areaWidth: 3024, areaHeight: 1890, mode: .pixelsSmooth, width: 2704, height: 1680, refreshHz: 60, pixelClockKHz: 296_750),
-        // Sharp at 50 Hz: 2880×1792 is over the ceiling at 60 but not at 50.
-        FitCase(areaWidth: 2880, areaHeight: 1800, mode: .pixelsSharp, width: 2880, height: 1792, refreshHz: 50, pixelClockKHz: 278_750),
+        FitCase(areaWidth: 3024, areaHeight: 1890, mode: .pixelsSmooth, width: 2672, height: 1664, refreshHz: 50, pixelClockKHz: 241_250),
+        // Sharp at 30 Hz: 2880×1792 is over the 50 and 60 Hz limits (278.75 MHz at 50).
+        FitCase(areaWidth: 2880, areaHeight: 1800, mode: .pixelsSharp, width: 2880, height: 1792, refreshHz: 30, pixelClockKHz: 165_750),
         // Points on a large display: too big for 60 and 50, so 30 at the full size.
         FitCase(areaWidth: 3200, areaHeight: 1800, mode: .points, width: 3200, height: 1792, refreshHz: 30, pixelClockKHz: 183_250),
         // Larger than 3840×2160 (a 6K display in pixels): capped, aspect kept.
         FitCase(areaWidth: 6016, areaHeight: 3384, mode: .pixelsSharp, width: 3840, height: 2160, refreshHz: 30, pixelClockKHz: 262_750),
-        FitCase(areaWidth: 6016, areaHeight: 3384, mode: .pixelsSmooth, width: 2848, height: 1600, refreshHz: 60, pixelClockKHz: 297_000),
+        FitCase(areaWidth: 6016, areaHeight: 3384, mode: .pixelsSmooth, width: 2816, height: 1584, refreshHz: 50, pixelClockKHz: 241_250),
+        // 13-inch MacBook Air at "More Space" (1710×1112 pt at 2×), on an RM1PE: Smooth used to
+        // pick 2688×1680 and 2736×1648 at 60 Hz, which the KVM captured at 10 fps.
+        FitCase(areaWidth: 3420, areaHeight: 2149, mode: .pixelsSmooth, width: 2672, height: 1664, refreshHz: 50, pixelClockKHz: 241_250),
+        FitCase(areaWidth: 3420, areaHeight: 2068, mode: .pixelsSmooth, width: 2720, height: 1632, refreshHz: 50, pixelClockKHz: 240_500),
+        FitCase(areaWidth: 3420, areaHeight: 2149, mode: .pixelsSharp, width: 3408, height: 2128, refreshHz: 30, pixelClockKHz: 230_750),
         // Very wide: the width cap binds and the full size fits at 60.
         FitCase(areaWidth: 4000, areaHeight: 1000, mode: .pixelsSharp, width: 3840, height: 960, refreshHz: 60, pixelClockKHz: 237_000),
     ]
@@ -42,9 +47,28 @@ struct FitCase: Sendable, CustomTestStringConvertible {
 
 @Suite("Fit this Mac")
 struct FitThisMacTests {
-    @Test func theCeilingIsOneNamedConstant() {
+    @Test func theLimitsAreNamedConstants() {
         #expect(FitThisMac.ceilingMHz == 297.0)
+        #expect(FitThisMac.fastCeilingMHz == 241.5)
+        #expect(FitThisMac.fastLineRateCeilingKHz == 88.8)
         #expect(FitThisMac.refreshRates == [60, 50, 30])
+    }
+
+    /// GL.iNet's 2560×1440 at 59.95 Hz preset is what an RM1PE was seen capturing at 60 fps; the
+    /// same mode from the generator must still count as fitting at 60 Hz.
+    @Test func theModeSeenWorkingAt60StillFits() {
+        #expect(FitThisMac.fits((2560, 1440), at: 60))
+    }
+
+    /// The modes an RM1PE captured at 10 fps.
+    @Test func theModesSeenFailingAt60NoLongerFit() {
+        #expect(!FitThisMac.fits((2688, 1680), at: 60))
+        #expect(!FitThisMac.fits((2736, 1648), at: 60))
+    }
+
+    @Test func smoothStaysAt60WhenTheFullSizeFitsThere() throws {
+        let fit = try #require(FitThisMac.fit(width: 1920, height: 1200, mode: .pixelsSmooth))
+        #expect(fit.width == 1920 && fit.height == 1200 && fit.refreshHz == 60)
     }
 
     @Test(arguments: FitCase.all)
@@ -63,6 +87,10 @@ struct FitThisMacTests {
         #expect(fit.width <= expected.areaWidth && fit.height <= expected.areaHeight)
         #expect(fit.width <= 3840 && fit.height <= 2160)
         #expect(fit.pixelClockMHz <= FitThisMac.ceilingMHz)
+        if fit.refreshHz > 30 {
+            #expect(fit.pixelClockMHz <= FitThisMac.fastCeilingMHz)
+            #expect(fit.timing.hFrequencyKHz <= FitThisMac.fastLineRateCeilingKHz)
+        }
         // The border fills the rest of the area.
         let border = fit.border
         #expect(border.left + fit.width + border.right == expected.areaWidth)
@@ -73,14 +101,15 @@ struct FitThisMacTests {
         }
     }
 
-    @Test func smoothIsTheLargestSizeUnderTheCeiling() throws {
-        // The next width up (with its height) needs more than 297 MHz at 60 Hz.
+    @Test func smoothIsTheLargestSizeUnderTheLimits() throws {
+        // The next width up (with its height) is over the limits at 50 Hz, and so at 60.
         let fit = try #require(FitThisMac.fit(width: 3456, height: 2160, mode: .pixelsSmooth))
         let sizes = FitThisMac.candidateSizes(width: 3456, height: 2160)
         let index = try #require(sizes.firstIndex { $0.width == fit.width })
         let larger = sizes[index - 1]
-        #expect(larger.width == 2720 && larger.height == 1696)
-        #expect(CVTReducedBlanking(width: larger.width, height: larger.height, refreshHz: 60).pixelClockMHz > FitThisMac.ceilingMHz)
+        #expect(!FitThisMac.fits(larger, at: 50))
+        #expect(!FitThisMac.fits(larger, at: 60))
+        #expect(FitThisMac.fits((fit.width, fit.height), at: 50))
     }
 
     @Test func sharpFallsBackToALowerRateBeforeAShorterSize() throws {
