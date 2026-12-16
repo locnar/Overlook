@@ -82,14 +82,23 @@ so they leave your saved devices, settings and keychain alone.
 
 ### Install a build in /Applications
 
-`scripts/install-local.sh` builds the Release configuration, verifies the signature, quits any
-running copy, and installs the app as `/Applications/Overlook.app` (pass another folder as the
-first argument, e.g. `~/Applications`). The Xcode equivalent is Product → Archive, then
-Distribute App → Custom → Copy App, and dragging the exported `Overlook.app` into Applications.
+`scripts/install-local.sh` builds the Release configuration signed with your Team, checks the
+signature, quits any running copy (a window that is recording asks first), and installs the app as
+`/Applications/Overlook.app`, then opens it. Options: `--to ~/Applications` installs elsewhere,
+`--no-open` doesn't open it, `--check` builds and checks the signature without installing, and
+`--help` lists them. The build log is in `build/release-local/build.log`. The Xcode equivalent is
+Product → Archive, then Distribute App → Custom → Copy App, and dragging the exported
+`Overlook.app` into Applications.
 
-An ad-hoc signature changes with every build, so after each install the login keychain asks once
-whether Overlook may read its saved device tokens and passwords — choose Always Allow. Setting a
-Team under Signing & Capabilities gives the app a stable identity and ends the prompts.
+The Team comes from `Config/Local.xcconfig` (`DEVELOPMENT_TEAM`; see
+`Config/Local.xcconfig.example`). With it the app is signed with your Apple Development identity
+and the hardened runtime, and keeps one identity from build to build, so macOS keeps its
+permissions (Accessibility, Input Monitoring, Microphone) and keychain items across installs. The
+script checks that the app was signed for that Team, with the hardened runtime and without the
+ad-hoc build's library-validation exception. Without a Team the build would be ad-hoc: its
+signature changes with every build, so after each install the login keychain asks again whether
+Overlook may read its saved device tokens and passwords. The script refuses that build unless
+given `--ad-hoc`.
 
 ---
 
