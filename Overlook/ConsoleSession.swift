@@ -587,11 +587,19 @@ final class ConsoleSession: ObservableObject {
 
         onSignedIn(connected)
 
-        if connection.glkvmClient != nil {
+        let signedInClient = connection.glkvmClient
+        if signedInClient != nil {
             await link.startInput(self)
         }
         // Closing the window while input started has already disconnected; no stream for it.
         guard !isClosed else { return .cancelled }
+        // Starting input waits on the KVM (it is told a console is attached). A Disconnect from
+        // the window or the menu bar meanwhile, or another connect, ended or replaced this one:
+        // no video for a window that now says Disconnected, or shows another KVM.
+        guard connection.connectedDevice?.id == connected.id, connection.glkvmClient === signedInClient else {
+            log.notice(.lifecycle, "Connect via \(connected.address.labelWithTag) ended before the video started")
+            return .cancelled
+        }
 
         do {
             try await link.startStream(self, to: connected)

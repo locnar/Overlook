@@ -200,6 +200,8 @@ final class RecordingSessionLink: ConsoleSessionLink {
     var client: (() throws -> GLKVMClient)?
     /// Runs inside `signIn`, before it returns or throws: while the connect is under way.
     var duringSignIn: (@MainActor (ConsoleSession) async -> Void)?
+    /// Runs inside `startInput`, as the live link's wait on the KVM does.
+    var duringStartInput: (@MainActor (ConsoleSession) async -> Void)?
 
     init(catalog: KVMDeviceManager? = nil) {
         self.catalog = catalog
@@ -231,6 +233,7 @@ final class RecordingSessionLink: ConsoleSessionLink {
 
     func startInput(_ session: ConsoleSession) async {
         record(.startInput, session)
+        await duringStartInput?(session)
     }
 
     func startStream(_ session: ConsoleSession, to device: KVMDevice) async throws {

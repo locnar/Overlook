@@ -22,6 +22,7 @@ Fixes and improvements in this fork over [rcawston/Overlook](https://github.com/
 
 ## Signaling and connection
 
+- **Disconnect during a connect**: a Disconnect (or another connect) while a connect was still telling the KVM a console was attached let the video start anyway, in a window that said Disconnected. The connect now ends there.
 - **Keepalive timer mode**: Janus keepalives ran on .default, so an open menu, a window drag, or a scroll tracking loop stopped them long enough for the server to reap the session.
 - **Keepalive failures**: send errors were swallowed ("next user action will reconnect"), so a dead session just sat there.
 - **Janus notifications**: hangup, timeout, media, slowlink and error were dropped by an early janusType != "event" bail, so a server-side disconnect never carried a reason.

@@ -158,6 +158,41 @@ struct SessionConnectTests {
         #expect(session.panels.isSessionActive == false)
     }
 
+    @Test func aDisconnectWhileInputStartsLeavesNoVideo() async {
+        let link = RecordingSessionLink()
+        link.duringStartInput = { $0.disconnect() }
+        let session = makeSession(link)
+
+        let outcome = await session.connect(to: Fixtures.device(host: "192.0.2.71"))
+
+        guard case .cancelled = outcome else {
+            Issue.record("Expected the connect to end, got \(outcome)")
+            return
+        }
+        #expect(!link.steps.contains(.startStream(host: "192.0.2.71")))
+        #expect(session.connection.connectedDevice == nil)
+        #expect(session.connectCount == 0)
+    }
+
+    @Test func anotherConnectWhileInputStartsTakesOver() async {
+        let link = RecordingSessionLink()
+        let session = makeSession(link)
+        link.duringStartInput = { session in
+            link.duringStartInput = nil
+            _ = await session.connect(to: Fixtures.device(host: "192.0.2.73"))
+        }
+
+        let outcome = await session.connect(to: Fixtures.device(host: "192.0.2.72"))
+
+        guard case .cancelled = outcome else {
+            Issue.record("Expected the first connect to give way, got \(outcome)")
+            return
+        }
+        #expect(!link.steps.contains(.startStream(host: "192.0.2.72")))
+        #expect(link.steps.contains(.startStream(host: "192.0.2.73")))
+        #expect(session.connection.connectedDevice?.host == "192.0.2.73")
+    }
+
     @Test func aStreamThatFailsLeavesTheSessionConnected() async {
         let link = RecordingSessionLink()
         link.streamError = TestError(name: "no video")
