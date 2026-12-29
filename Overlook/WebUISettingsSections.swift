@@ -457,19 +457,18 @@ struct KeyboardSettingsSection: View {
                     }
                 }
 
-                if let shortcuts = model.config?.shortcuts, !shortcuts.isEmpty {
+                if let shortcuts = model.config?.shortcuts.filter({ !$0.keys.isEmpty }), !shortcuts.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Shortcuts")
                             .font(.subheadline)
+                        Text(KVMShortcutText.panelHint)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
 
+                        // The KVM's own list, from its web page (Toolbox › Shortcut). Each row
+                        // sends its keys, as Keyboard › <KVM>'s Shortcuts does.
                         ForEach(shortcuts, id: \.self) { shortcut in
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(shortcut.label)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                Text(shortcut.keys.joined(separator: "+"))
-                                    .foregroundColor(.secondary)
-                                    .font(.caption)
-                            }
+                            KVMShortcutRow(shortcut: shortcut, input: actions.inputManager)
                         }
                     }
                 }
@@ -1290,6 +1289,79 @@ struct FactoryResetSheet: View {
         }
         .padding()
         .frame(width: 420)
+    }
+}
+
+// MARK: - The KVM's own shortcuts
+
+/// One of the KVM's shortcuts as a row: its name, its keys as keycaps, and a send arrow. Clicking
+/// it sends the keys to the target (`InputManager.sendKVMShortcut`).
+struct KVMShortcutRow: View {
+    let shortcut: GLKVMSystemConfigShortcut
+    @ObservedObject var input: InputManager
+
+    var body: some View {
+        Button(action: { input.sendKVMShortcut(shortcut) }) {
+            HStack(spacing: 6) {
+                Text(shortcut.label)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                ForEach(Array(shortcut.keys.enumerated()), id: \.offset) { _, key in
+                    Text(KVMShortcutText.keyName(key))
+                        .font(.caption)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.secondary.opacity(0.5), lineWidth: 0.5))
+                        .foregroundStyle(.secondary)
+                }
+                Image(systemName: "paperplane")
+                    .foregroundStyle(.tint)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .contentShape(Rectangle())
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator, lineWidth: 0.5))
+        }
+        .buttonStyle(.plain)
+        .disabled(!input.canSendCtrlAltDelete)
+        .help(KVMShortcutText.sendHelp(shortcut))
+    }
+}
+
+enum KVMShortcutText {
+    static let panelHint = "Click one to send it to the target."
+
+    /// "<KVM>'s Shortcuts": the Keyboard menu's submenu.
+    static func menuTitle(deviceName: String?) -> String {
+        guard let deviceName, !deviceName.isEmpty else { return "KVM's Shortcuts" }
+        return "\(deviceName)'s Shortcuts"
+    }
+
+    static func sendHelp(_ shortcut: GLKVMSystemConfigShortcut) -> String {
+        "Send \(shortcut.keys.map(keyName).joined(separator: "+")) to the target"
+    }
+
+    /// A kvmd key name (a Web `KeyboardEvent.code`) as a keycap: "ControlLeft" is "Ctrl",
+    /// "KeyW" is "W", "Digit1" is "1".
+    static func keyName(_ key: String) -> String {
+        switch key {
+        case "ControlLeft", "ControlRight": return "Ctrl"
+        case "AltLeft", "AltRight": return "Alt"
+        case "ShiftLeft", "ShiftRight": return "Shift"
+        case "MetaLeft", "MetaRight": return "Win"
+        case "Delete": return "Del"
+        case "Escape": return "Esc"
+        case "Backspace": return "⌫"
+        case "Enter": return "Enter"
+        case "ArrowUp": return "↑"
+        case "ArrowDown": return "↓"
+        case "ArrowLeft": return "←"
+        case "ArrowRight": return "→"
+        case "PrintScreen": return "PrtSc"
+        default:
+            if key.hasPrefix("Key"), key.count == 4 { return String(key.suffix(1)) }
+            if key.hasPrefix("Digit"), key.count == 6 { return String(key.suffix(1)) }
+            return key
+        }
     }
 }
 

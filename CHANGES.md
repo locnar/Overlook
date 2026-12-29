@@ -48,6 +48,7 @@ Fixes and improvements in this fork over [rcawston/Overlook](https://github.com/
 
 ## Input and HID
 
+- **Keys from the Keyboard menu**: only Ctrl+Alt+Delete could be sent from a menu. Alt+Tab, the Windows key and Caps Lock can be too, and so can the shortcuts set up in the KVM's own web page, which Overlook listed but couldn't send.
 - **Command alone**: ⌘ pressed and let go on its own was dropped, so the target's Start menu couldn't be opened. It now taps the Windows key, unless turned off for that KVM (from jnzn's fork).
 - **Relative mode**: the vertical delta was inverted.
 - **Sub-pixel deltas**: fractional movement was rounded away, so slow movement never moved the remote cursor.

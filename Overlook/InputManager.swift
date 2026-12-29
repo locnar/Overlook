@@ -137,6 +137,8 @@ class InputManager: ObservableObject {
         case button(MouseButton, isDown: Bool)
         /// In the target's direction: positive X pans right, positive Y scrolls up.
         case scroll(deltaX: CGFloat, deltaY: CGFloat)
+        /// A key by kvmd's own name, as a KVM's shortcut lists it (`sendKVMShortcut`).
+        case namedKey(String, isDown: Bool)
     }
 
     /// Sees every key, button and scroll event this manager decides to send. Only the tests set
@@ -471,6 +473,10 @@ class InputManager: ObservableObject {
         pendingLargePaste = nil
         mouseModeRefreshTask?.cancel()
         mouseModeRefreshTask = nil
+        // The shortcuts are the previous device's; the new one's come with its settings.
+        if client !== glkvmClient {
+            kvmShortcuts = []
+        }
         cancelDisplayWake()
         unlockPointer()
         if client !== glkvmClient {
@@ -533,6 +539,7 @@ class InputManager: ObservableObject {
             await MainActor.run {
                 guard let self, self.glkvmClient === client else { return }
                 self.applyConfiguredMouseMode(isAbsolute: config.isAbsoluteMouse)
+                self.noteKVMShortcuts(config.shortcuts, from: client)
             }
         }
     }
@@ -1564,12 +1571,44 @@ class InputManager: ObservableObject {
     /// Returns the release step, or nil when nothing was sent.
     @discardableResult
     func sendCtrlAltDelete() -> Task<Void, Never>? {
+        sendChord(Self.ctrlAltDeleteKeyCodes, name: "Ctrl+Alt+Delete")
+    }
+
+    /// Keyboard › Send Alt+Tab: the left Option (Alt) and Tab, once. Switches to the window used
+    /// last; a menu can't hold Alt for more.
+    nonisolated static let altTabKeyCodes: [UInt16] = [58, 48]
+    /// Keyboard › Send Windows Key: the left Command key, which the target gets as its left
+    /// Windows (Super, Meta) key.
+    nonisolated static let windowsKeyKeyCodes: [UInt16] = [55]
+    /// Keyboard › Send Caps Lock: one press of Caps Lock, which turns it on or off on the target.
+    nonisolated static let capsLockKeyCodes: [UInt16] = [57]
+
+    @discardableResult
+    func sendAltTab() -> Task<Void, Never>? {
+        sendChord(Self.altTabKeyCodes, name: "Alt+Tab")
+    }
+
+    @discardableResult
+    func sendWindowsKey() -> Task<Void, Never>? {
+        sendChord(Self.windowsKeyKeyCodes, name: "the Windows key")
+    }
+
+    @discardableResult
+    func sendCapsLock() -> Task<Void, Never>? {
+        sendChord(Self.capsLockKeyCodes, name: "Caps Lock")
+    }
+
+    /// Sends `keyCodes` (Mac key codes) to the target over this session's HID path, in order with
+    /// every other key: the presses now, in order, and the releases after the hold, in reverse.
+    /// Only ever from the operator's menu choice. A boot-key run in progress stops first, as for
+    /// any key of the operator's own. Returns the release step, or nil when nothing was sent.
+    private func sendChord(_ keyCodes: [UInt16], name: String) -> Task<Void, Never>? {
         guard canSendCtrlAltDelete else { return nil }
         bootKeys.operatorPressedKey()
-        log.notice(.hid, "Sending Ctrl+Alt+Delete")
-        let steps = Self.pressAndRelease(Self.ctrlAltDeleteKeyCodes)
-        let presses = steps.prefix(Self.ctrlAltDeleteKeyCodes.count)
-        let releases = steps.dropFirst(Self.ctrlAltDeleteKeyCodes.count)
+        log.notice(.hid, "Sending \(name)")
+        let steps = Self.pressAndRelease(keyCodes)
+        let presses = steps.prefix(keyCodes.count)
+        let releases = steps.dropFirst(keyCodes.count)
         for step in presses {
             sendKey(step)
         }
@@ -1584,6 +1623,51 @@ class InputManager: ObservableObject {
                 self?.sendKey(step)
             }
         }
+    }
+
+    // MARK: - The KVM's own shortcuts
+
+    /// The shortcuts the KVM's web page has under Toolbox › Shortcut (`GLKVMSystemConfigShortcut`),
+    /// for the Keyboard menu and the KVM panel's Input section. Read with the KVM's settings on
+    /// connect, and again whenever the panel loads or saves them; empty while disconnected.
+    @Published private(set) var kvmShortcuts: [GLKVMSystemConfigShortcut] = []
+
+    /// The KVM's shortcuts as its settings list them, for the connected client only.
+    func noteKVMShortcuts(_ shortcuts: [GLKVMSystemConfigShortcut], from client: GLKVMClient?) {
+        guard let client, client === glkvmClient else { return }
+        let usable = shortcuts.filter { !$0.keys.isEmpty }
+        if usable != kvmShortcuts {
+            kvmShortcuts = usable
+        }
+    }
+
+    /// Sends one of the KVM's shortcuts: its keys, by kvmd's own names, pressed in order, held as
+    /// Ctrl+Alt+Delete is, and released in reverse. Returns the release step, or nil when nothing
+    /// was sent.
+    @discardableResult
+    func sendKVMShortcut(_ shortcut: GLKVMSystemConfigShortcut) -> Task<Void, Never>? {
+        guard canSendCtrlAltDelete, !shortcut.keys.isEmpty else { return nil }
+        bootKeys.operatorPressedKey()
+        log.notice(.hid, "Sending the KVM's shortcut \(shortcut.label) (\(shortcut.keys.joined(separator: "+")))")
+        for key in shortcut.keys {
+            sendNamedKey(key, isDown: true)
+        }
+        let keys = shortcut.keys
+        let hold = ctrlAltDeleteHold
+        return Task { @MainActor [weak self] in
+            if hold > .zero {
+                try? await Task.sleep(for: hold)
+            }
+            for key in keys.reversed() {
+                self?.sendNamedKey(key, isDown: false)
+            }
+        }
+    }
+
+    private func sendNamedKey(_ key: String, isDown: Bool) {
+        if isViewOnly, isDown { return }
+        sentInputObserver?(.namedKey(key, isDown: isDown))
+        sendHIDKey(key, isDown: isDown)
     }
 
     // MARK: - Snippets

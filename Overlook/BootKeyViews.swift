@@ -94,7 +94,19 @@ struct KeyboardCommands: Commands {
 
     private var isConnected: Bool { Self.isAvailable(hasSession: bootKeys != nil, connectedDevice: connection?.connectedDevice) }
 
+    /// Send Ctrl+Alt+Delete and the other keys: connected, and not view only.
+    private var canSendKeys: Bool {
+        Self.canSendCtrlAltDelete(
+            hasSession: inputManager != nil,
+            connectedDevice: connection?.connectedDevice,
+            isViewOnly: inputManager?.isViewOnly ?? false
+        )
+    }
+
     static let ctrlAltDeleteTitle = "Send Ctrl+Alt+Delete"
+    static let altTabTitle = "Send Alt+Tab"
+    static let windowsKeyTitle = "Send Windows Key"
+    static let capsLockTitle = "Send Caps Lock"
     static let typeSnippetTitle = "Type Snippet"
     static let editSnippetsTitle = "Edit Snippets…"
     /// Worded as a state, not an action, so its check mark reads as on or off next to Send
@@ -106,11 +118,39 @@ struct KeyboardCommands: Commands {
             Button(Self.ctrlAltDeleteTitle) {
                 inputManager?.sendCtrlAltDelete()
             }
-            .disabled(!Self.canSendCtrlAltDelete(
-                hasSession: inputManager != nil,
-                connectedDevice: connection?.connectedDevice,
-                isViewOnly: inputManager?.isViewOnly ?? false
-            ))
+            .disabled(!canSendKeys)
+
+            // One press and release each, like Send Ctrl+Alt+Delete; no shortcut of their own,
+            // so every key combination stays the target's.
+            Button(Self.altTabTitle) {
+                inputManager?.sendAltTab()
+            }
+            .disabled(!canSendKeys)
+
+            Button(Self.windowsKeyTitle) {
+                inputManager?.sendWindowsKey()
+            }
+            .disabled(!canSendKeys)
+
+            Button(Self.capsLockTitle) {
+                inputManager?.sendCapsLock()
+            }
+            .disabled(!canSendKeys)
+
+            // The KVM's own shortcuts, from its web page (Toolbox › Shortcut); only while the
+            // connected KVM has some.
+            if let input = inputManager, !input.kvmShortcuts.isEmpty {
+                Menu(KVMShortcutText.menuTitle(deviceName: connection?.connectedDevice?.displayName)) {
+                    ForEach(input.kvmShortcuts, id: \.self) { shortcut in
+                        Button(shortcut.label) {
+                            input.sendKVMShortcut(shortcut)
+                        }
+                    }
+                }
+                .disabled(!canSendKeys)
+            }
+
+            Divider()
 
             Menu(Self.typeSnippetTitle) {
                 // By name only: a snippet's text is never shown here, and a secret one has a

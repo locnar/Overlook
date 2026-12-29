@@ -85,6 +85,7 @@ extension WebUISettingsActions {
             await MainActor.run {
                 model.config = loadedConfig
                 inputManager.applyConfiguredMouseMode(isAbsolute: loadedConfig.isAbsoluteMouse)
+                inputManager.noteKVMShortcuts(loadedConfig.shortcuts, from: client)
                 webRTCManager.setPreferLowLatencyPlayout(loadedConfig.videoProcessing == "low_latency_first")
                 // A connect after this one is refused up front if the device is in WebRTC (Native)
                 // mode, which Overlook cannot stream from.

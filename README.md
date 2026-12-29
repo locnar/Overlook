@@ -33,7 +33,7 @@ If you spend time in BIOS/UEFI, bootloaders, headless servers, or "the machine t
 - **Several KVMs at once**: one window per KVM, nicknames, and a LAN address and a Tailscale name for the same KVM, with video kept on the network you chose. See [Several KVMs at once](#several-kvms-at-once).
 - **Shortcuts and links**: connect to a saved KVM from the Shortcuts app, Siri or an `overlook://` link, disconnect it, or take a screenshot. See [Connect from Shortcuts or a link](#connect-from-shortcuts-or-a-link).
 - **Full screen and window modes**: [Fit this Mac](#fit-this-mac) EDIDs, [full-screen controls](#full-screen-controls), [Window Size](#window-size), [Float on Top](#float-on-top), [clean view](#clean-view) for meetings, and [view only](#view-only).
-- **Keyboard**: `⌘C` and `⌘V` go to the target, [macOS shortcuts](#macos-shortcuts-on-the-target) such as `⌘Tab` can too, and [Send Ctrl+Alt+Delete](#send-ctrlaltdelete).
+- **Keyboard**: `⌘C` and `⌘V` go to the target, [macOS shortcuts](#macos-shortcuts-on-the-target) such as `⌘Tab` can too, and [Send Ctrl+Alt+Delete](#send-ctrlaltdelete), Alt+Tab, the Windows key, Caps Lock and [the KVM's own shortcuts](#the-kvms-own-shortcuts) from the Keyboard menu.
 - **Target reboots**: the session stays up while the target has no picture, and Tap Boot Key gets you into the BIOS. See [When the target reboots](#when-the-target-reboots).
 - **Power**: wake machines on the KVM's network with Wake-on-LAN, and turn the target on, off or reset it through the KVM's ATX board, from the **Power** menu. See [Power](#power).
 - **Files on the KVM**: upload files to the KVM's storage (or drop them on the video), have the KVM download one from a URL, download them, mount a disk image on the target, or share the storage with the target as a USB drive. See [Files on the KVM](#files-on-the-kvm).
@@ -383,6 +383,12 @@ To reach the BIOS or boot menu, click **Tap Del** on that popup (the arrow picks
 ### Send Ctrl+Alt+Delete
 
 **Keyboard › Send Ctrl+Alt+Delete** sends Ctrl+Alt+Delete to the target, for a Windows sign-in screen, say: Left Control, Left Alt and Delete (the forward delete key) go down in that order, are held briefly, and come up in reverse order, in line with every other key. It is greyed out unless the window is connected, and while it is view only. It has no shortcut.
+
+Under it, three more work the same way: **Send Alt+Tab** (Left Alt and Tab, once, so the target switches to the window it used last; pressing `⌥Tab` yourself while keys go to the target lets you keep tabbing), **Send Windows Key** (one tap of the left Windows key, which opens the Start menu on Windows) and **Send Caps Lock** (turns Caps Lock on or off on the target).
+
+### The KVM's own shortcuts
+
+A KVM keeps a list of shortcuts in its web page, under Toolbox › Shortcut (**Modify** edits it there). Overlook reads it when it connects. **Keyboard › *KVM*'s Shortcuts** lists them by name, and the KVM panel's **Input › Shortcuts** shows each with its keys; choosing one, in either place, sends its keys to the target the way Send Ctrl+Alt+Delete does: down in order, held briefly, up in reverse. The submenu appears only for a KVM that has shortcuts, and both are greyed out while view only.
 
 ### Snippets
 
